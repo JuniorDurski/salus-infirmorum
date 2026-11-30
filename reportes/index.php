@@ -39,6 +39,8 @@ $mapaInformes = [
     'DIGETREN'   => 'informe_digetren.php',
 
     'DROGAS'   => 'informe_drogas.php',
+
+    'EMABEL'   => 'informe_emabel.php',
     // agregar más informes aquí
 ];
 
