@@ -18,7 +18,7 @@ try {
             break;
         case 'guardar':
             if (!tienePermiso($identidad, 'reportes.odonto.editar')) {
-                responderJson(['status' => 'error', 'mensaje' => 'No tiene permiso para editar fichas odontológicas.'], 403);
+                responderJson(['status' => 'error', 'mensaje' => 'No tiene permiso para editar informes odontológicos.'], 403);
             }
             validarCsrf();
             guardarFichaOdonto($conexion, $identidad);
@@ -51,11 +51,13 @@ function obtenerDetalleOdonto(mysqli $db): void
         $decodificado = json_decode((string) $fila['resultados'], true, 512, JSON_THROW_ON_ERROR);
         if (is_array($decodificado)) $valores = $decodificado;
     }
+    $campos = camposFichaOdonto($valores);
+    $campos['informe_radiografia'] = resultadoInformePanoramicoOdonto($valores);
     responderJson([
         'status' => 'ok',
         'guardado' => $fila !== null,
         'actualizado_en' => $fila['actualizado_en'] ?? null,
-        'campos' => camposFichaOdonto($valores),
+        'campos' => $campos,
     ]);
 }
 
@@ -96,6 +98,12 @@ function guardarFichaOdonto(mysqli $db, array $identidad): void
             responderJson(['status' => 'error', 'mensaje' => 'Cada campo admite hasta 1000 caracteres.'], 400);
         }
     }
+    $campos['informe_radiografia'] = normalizarCampoFichaOdonto(
+        (string) ($_POST['informe_radiografia'] ?? '')
+    );
+    if (mb_strlen($campos['informe_radiografia'], 'UTF-8') > 5000) {
+        responderJson(['status' => 'error', 'mensaje' => 'El resultado panorámico admite hasta 5000 caracteres.'], 400);
+    }
 
     $json = json_encode($campos, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $actor = (int) $identidad['id_usuario'];
@@ -110,7 +118,7 @@ function guardarFichaOdonto(mysqli $db, array $identidad): void
     );
     $stmt->bind_param('isi', $id, $json, $actor);
     $stmt->execute();
-    responderJson(['status' => 'ok', 'mensaje' => 'Ficha odontológica guardada.']);
+    responderJson(['status' => 'ok', 'mensaje' => 'Datos odontológicos guardados.']);
 }
 
 function exigirPostulanteActivoOdonto(mysqli $db, int $id): void

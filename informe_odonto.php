@@ -13,6 +13,8 @@ include 'menu.php';
 .od-document-options button { justify-content: space-between; text-align: left; width: 100%; }
 .od-campos { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .od-campos textarea { min-height: 82px; text-transform: uppercase; }
+.od-campo-informe { grid-column: 1 / -1; }
+.od-campo-informe textarea { min-height: 150px; }
 .od-estado { font-size: .78rem; }
 @media (max-width: 700px) { .od-campos { grid-template-columns: 1fr; } }
 </style>
@@ -21,7 +23,7 @@ include 'menu.php';
     <div>
         <span class="eyebrow">Postulantes · Documentos</span>
         <h1>Informes Odonto</h1>
-        <p>Edite la ficha odontológica y genere el informe panorámico o la ficha en PDF.</p>
+        <p>Edite el resultado panorámico y la ficha odontológica, y genere ambos documentos en PDF.</p>
     </div>
 </div>
 
@@ -47,12 +49,13 @@ include 'menu.php';
     <div class="card-header">
         <div><h2>Resultados</h2><p class="help-text" id="resumen">Use los filtros para buscar postulantes.</p></div>
         <div class="acciones-impresion">
-            <button type="button" class="btn-secondary btn-print" onclick="imprimirTodosOdonto('informe')">Imprimir todos · Odonto informe</button>
-            <button type="button" class="btn-secondary btn-print" onclick="imprimirTodosOdonto('ficha')">Imprimir todos · Ficha</button>
+            <span class="eco-print-label">Imprimir todos:</span>
+            <button type="button" class="btn-secondary btn-small btn-print" onclick="imprimirTodosOdonto('informe')">Odonto informe</button>
+            <button type="button" class="btn-secondary btn-small btn-print" onclick="imprimirTodosOdonto('ficha')">Ficha</button>
         </div>
     </div>
     <div class="table-wrap"><table class="data-table">
-        <thead><tr><th>Postulante</th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th>Ficha</th><th></th></tr></thead>
+        <thead><tr><th>Postulante</th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th>Datos</th><th></th></tr></thead>
         <tbody id="tabla"><tr><td colspan="6" class="empty-state">No se realizó ninguna búsqueda.</td></tr></tbody>
     </table></div>
 </section>
@@ -65,7 +68,7 @@ include 'menu.php';
     <div class="modal-body">
         <p class="help-text" style="margin-top:0">Seleccione el documento que desea imprimir.</p>
         <div class="od-document-options">
-            <button type="button" class="btn-secondary" onclick="seleccionarDocumentoOdonto('informe')"><span>ODONTO INFORME</span></button>
+            <button type="button" class="btn-secondary" onclick="seleccionarDocumentoOdonto('informe')"><span>Odonto Informe</span></button>
             <button type="button" class="btn-secondary" onclick="seleccionarDocumentoOdonto('ficha')"><span>Ficha odontológica</span></button>
         </div>
     </div>
@@ -77,12 +80,13 @@ include 'menu.php';
 <dialog class="modal od-modal" id="modalOdonto">
     <form id="frmOdonto" class="modal-form">
         <div class="modal-header">
-            <div><span class="eyebrow">Ficha odontológica</span><h2 id="odPostulanteTitulo">Editar ficha</h2></div>
+            <div><span class="eyebrow">Informe y ficha odontológica</span><h2 id="odPostulanteTitulo">Editar datos</h2></div>
             <button class="icon-button" type="button" onclick="modalOdonto.close()" aria-label="Cerrar">×</button>
         </div>
         <div class="modal-body">
-            <p class="help-text" style="margin-top:0">Los valores iniciales corresponden a una boca sana. La ficha impresa siempre marca APTO.</p>
+            <p class="help-text" style="margin-top:0">El resultado panorámico se guarda en mayúsculas. Los valores de la ficha corresponden inicialmente a una boca sana y siempre se imprime APTO.</p>
             <div class="od-campos">
+                <div class="campo od-campo-informe"><label for="odInformeRadiografia">Resultado del informe de radiografía panorámica</label><textarea id="odInformeRadiografia" maxlength="5000" spellcheck="true" placeholder="ESCRIBA EL RESULTADO INDICADO POR LA DOCTORA"></textarea></div>
                 <div class="campo"><label for="odCaries">Caries</label><textarea id="odCaries" maxlength="1000" required></textarea></div>
                 <div class="campo"><label for="odDienteExtraer">Diente a extraer</label><textarea id="odDienteExtraer" maxlength="1000" required></textarea></div>
                 <div class="campo"><label for="odProtesisFija">Espacio de diente con prótesis fija</label><textarea id="odProtesisFija" maxlength="1000" required></textarea></div>
@@ -91,7 +95,7 @@ include 'menu.php';
         </div>
         <div class="modal-footer">
             <button class="btn-secondary" type="button" onclick="modalOdonto.close()">Cancelar</button>
-            <button type="submit">Guardar ficha</button>
+            <button type="submit">Guardar datos</button>
         </div>
     </form>
 </dialog>
@@ -148,7 +152,7 @@ function renderOdonto() {
             ? '<span class="badge badge-success od-estado">Personalizada</span>'
             : '<span class="help-text od-estado">Boca sana · predeterminada</span>';
         const editar = puedeEditarOdonto
-            ? `<button class="btn-small btn-secondary" type="button" onclick="editarFichaOdonto(${id})">Editar ficha</button>`
+            ? `<button class="btn-small btn-secondary" type="button" onclick="editarFichaOdonto(${id})">Editar datos</button>`
             : '';
         return `<tr>
             <td><strong>${Salus.escape(Salus.ordenNombre(paciente))}</strong><br><small>${Salus.escape(paciente.codigo_informe || '')}</small></td>
@@ -169,12 +173,13 @@ async function editarFichaOdonto(id) {
         const detalle = await Salus.json('backend/informesOdontoDAO.php?' + new URLSearchParams({q:'detalle', id_postulante:id}));
         postulanteOdontoActual = Number(id);
         odPostulanteTitulo.textContent = Salus.ordenNombre(paciente);
+        odInformeRadiografia.value = detalle.campos.informe_radiografia || '';
         odCaries.value = detalle.campos.caries || '';
         odDienteExtraer.value = detalle.campos.diente_extraer || '';
         odProtesisFija.value = detalle.campos.protesis_fija || '';
         odOtros.value = detalle.campos.otros || '';
         modalOdonto.showModal();
-        odCaries.focus();
+        odInformeRadiografia.focus();
     } catch (error) {
         Salus.toast(error.message, 'error');
     }
@@ -188,6 +193,7 @@ frmOdonto.addEventListener('submit', async event => {
             method:'POST',
             body:Salus.form({
                 id_postulante:postulanteOdontoActual,
+                informe_radiografia:odInformeRadiografia.value,
                 caries:odCaries.value,
                 diente_extraer:odDienteExtraer.value,
                 protesis_fija:odProtesisFija.value,
@@ -197,10 +203,14 @@ frmOdonto.addEventListener('submit', async event => {
         fichasGuardadasOdonto.add(postulanteOdontoActual);
         modalOdonto.close();
         renderOdonto();
-        Salus.toast('Ficha odontológica guardada.');
+        Salus.toast('Datos odontológicos guardados.');
     } catch (error) {
         Salus.toast(error.message, 'error');
     }
+});
+
+odInformeRadiografia.addEventListener('input', event => {
+    event.target.value = event.target.value.toLocaleUpperCase('es-PY');
 });
 
 function abrirImpresionOdonto(id) {

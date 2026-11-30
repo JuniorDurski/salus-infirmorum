@@ -22,20 +22,18 @@ $ids = $_POST['ids'] ?? [];
 include __DIR__ . '/../backend/header_pacientes.php';
 
 $guardados = [];
-if ($tipo === 'ficha') {
-    $listaIds = array_map(static fn(array $paciente): int => (int) $paciente['id_paciente'], $pacientes);
-    $marcas = implode(',', array_fill(0, count($listaIds), '?'));
-    $stmt = $conexion->prepare(
-        "SELECT id_postulante, resultados
-         FROM postulantes_informes_odonto
-         WHERE id_postulante IN ({$marcas})"
-    );
-    $stmt->bind_param(str_repeat('i', count($listaIds)), ...$listaIds);
-    $stmt->execute();
-    foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $fila) {
-        $decodificado = json_decode((string) $fila['resultados'], true);
-        if (is_array($decodificado)) $guardados[(int) $fila['id_postulante']] = $decodificado;
-    }
+$listaIds = array_map(static fn(array $paciente): int => (int) $paciente['id_paciente'], $pacientes);
+$marcas = implode(',', array_fill(0, count($listaIds), '?'));
+$stmt = $conexion->prepare(
+    "SELECT id_postulante, resultados
+     FROM postulantes_informes_odonto
+     WHERE id_postulante IN ({$marcas})"
+);
+$stmt->bind_param(str_repeat('i', count($listaIds)), ...$listaIds);
+$stmt->execute();
+foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $fila) {
+    $decodificado = json_decode((string) $fila['resultados'], true);
+    if (is_array($decodificado)) $guardados[(int) $fila['id_postulante']] = $decodificado;
 }
 
 $configuracion = configurarFuentesInforme([
@@ -55,11 +53,15 @@ $membrete = membreteClinicaHtml();
 $odontograma = str_replace('\\', '/', dirname(__DIR__) . '/images/odontograma.jpg');
 foreach ($pacientes as $indice => $paciente) {
     if ($indice > 0) $mpdf->AddPage();
+    $valoresGuardados = $guardados[(int) $paciente['id_paciente']] ?? [];
     if ($tipo === 'ficha') {
-        $campos = camposFichaOdonto($guardados[(int) $paciente['id_paciente']] ?? []);
+        $campos = camposFichaOdonto($valoresGuardados);
         $contenido = fichaOdontologicaHtml($paciente, $campos, $odontograma);
     } else {
-        $contenido = informePanoramicoOdontoHtml($paciente);
+        $contenido = informePanoramicoOdontoHtml(
+            $paciente,
+            resultadoInformePanoramicoOdonto($valoresGuardados)
+        );
     }
     $mpdf->WriteHTML($membrete . $contenido);
 }

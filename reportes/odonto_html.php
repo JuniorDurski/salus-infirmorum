@@ -14,12 +14,11 @@ function estilosInformeOdonto(): string
         .od-patient { border-collapse:collapse; font-size:11.5pt; font-weight:bold; table-layout:fixed; width:100%; }
         .od-patient td { padding:1.5mm 0; vertical-align:bottom; }
         .od-patient-name { margin:3mm 0 0; }
-        .od-patient-meta { margin:0; }
-        .od-patient-code { margin:0 0 2.5mm; }
+        .od-patient-meta { margin:0 0 2.5mm; }
         .od-patient-meta td, .od-name-label { white-space:nowrap; }
         .od-value { border-bottom:0.25mm solid #000; font-weight:normal; padding-left:2mm !important; }
-        .od-age-label, .od-date-label { padding-left:5mm !important; }
-        .od-report-space { height:144mm; }
+        .od-age-label, .od-date-label, .od-code-label { padding-left:3mm !important; }
+        .od-report-result { font-size:11.5pt; height:144mm; line-height:1.5; padding:8mm 5mm 0; text-align:justify; }
         .od-report-signature { font-size:10.5pt; line-height:1.1; margin-left:auto; text-align:center; width:42%; }
         .od-report-signature-name { font-size:11pt; font-weight:bold; }
         .od-report-signature-role { font-size:10.5pt; font-weight:bold; }
@@ -54,29 +53,27 @@ function cabeceraProfesionalOdontoHtml(string $titulo): string
         . '</div>';
 }
 
-function datosPacienteOdontoHtml(array $paciente, bool $ficha): string
+function datosPacienteOdontoHtml(array $paciente): string
 {
-    $fechaEtiqueta = $ficha ? 'FECHA' : 'FECHA DE ESTUDIO';
     return '<table class="od-patient od-patient-name"><tr>'
         . '<td class="od-name-label" width="28%">NOMBRE Y APELLIDO:</td>'
         . '<td class="od-value" width="72%">' . odontoHtml($paciente['nombre']) . '</td>'
         . '</tr></table>'
         . '<table class="od-patient od-patient-meta"><tr>'
-        . '<td width="7%">C.I.:</td><td class="od-value" width="25%">' . odontoHtml($paciente['ci']) . '</td>'
-        . '<td class="od-age-label" width="10%">EDAD:</td><td class="od-value" width="14%">' . odontoHtml($paciente['edad']) . ' AÑOS</td>'
-        . '<td class="od-date-label" width="24%">' . $fechaEtiqueta . ':</td><td class="od-value" width="20%">' . odontoHtml($paciente['fecha']) . '</td>'
-        . '</tr></table>'
-        . '<table class="od-patient od-patient-code"><tr>'
-        . '<td width="14%">CÓDIGO:</td><td class="od-value" width="86%">' . odontoHtml($paciente['codigo_paciente'] ?? '') . '</td>'
+        . '<td width="7%">C.I.:</td><td class="od-value" width="19%">' . odontoHtml($paciente['ci']) . '</td>'
+        . '<td class="od-age-label" width="10%">EDAD:</td><td class="od-value" width="13%">' . odontoHtml($paciente['edad']) . ' AÑOS</td>'
+        . '<td class="od-date-label" width="10%">FECHA:</td><td class="od-value" width="17%">' . odontoHtml($paciente['fecha']) . '</td>'
+        . '<td class="od-code-label" width="11%">CÓDIGO:</td><td class="od-value" width="13%">' . odontoHtml($paciente['codigo_paciente'] ?? '') . '</td>'
         . '</tr></table>';
 }
 
-function informePanoramicoOdontoHtml(array $paciente): string
+function informePanoramicoOdontoHtml(array $paciente, string $resultado): string
 {
+    $contenido = $resultado !== '' ? nl2br(odontoHtml($resultado)) : '&nbsp;';
     return '<div class="od-page">'
         . cabeceraProfesionalOdontoHtml('INFORME DE RADIOGRAFÍA PANORÁMICA')
-        . datosPacienteOdontoHtml($paciente, false)
-        . '<div class="od-report-space">&nbsp;</div>'
+        . datosPacienteOdontoHtml($paciente)
+        . '<div class="od-report-result">' . $contenido . '</div>'
         . '<div class="od-report-signature">'
         . '<div class="od-report-signature-name">DRA. DORA FLORENTÍN</div>'
         . '<div class="od-report-signature-role">ODONTÓLOGA</div>'
@@ -88,7 +85,7 @@ function fichaOdontologicaHtml(array $paciente, array $campos, string $odontogra
 {
     return '<div class="od-page">'
         . cabeceraProfesionalOdontoHtml('FICHA ODONTOLÓGICA')
-        . datosPacienteOdontoHtml($paciente, true)
+        . datosPacienteOdontoHtml($paciente)
         . '<div class="od-odontogram"><img src="' . odontoHtml($odontograma) . '"></div>'
         . '<table class="od-table od-treatments">'
         . '<tr><th colspan="2">TRATAMIENTOS</th></tr>'

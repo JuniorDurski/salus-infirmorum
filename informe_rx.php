@@ -55,6 +55,7 @@ include 'menu.php';
 
 <script>
 let idsActuales = [];
+let postulantesActuales = [];
 
 async function cargarEscuelas() {
     try {
@@ -78,6 +79,7 @@ async function buscar() {
 
     try {
         const data = await Salus.json('backend/postulantesDAO.php?' + params);
+        postulantesActuales = data;
         idsActuales = data.map(postulante => Number(postulante.id_postulante));
         resumen.textContent = `${data.length} postulante(s) encontrado(s)`;
         tabla.innerHTML = data.length ? data.map(postulante => `<tr>
@@ -88,6 +90,7 @@ async function buscar() {
             <td><button class="btn-small btn-secondary btn-print" type="button" onclick="imprimirUno(${Number(postulante.id_postulante)})">Imprimir individualmente</button></td>
         </tr>`).join('') : '<tr><td colspan="5" class="empty-state">No hay coincidencias para esos filtros.</td></tr>';
     } catch (error) {
+        postulantesActuales = [];
         idsActuales = [];
         resumen.textContent = 'No se pudo completar la búsqueda.';
         tabla.innerHTML = '<tr><td colspan="5" class="empty-state">No fue posible cargar los resultados.</td></tr>';
@@ -95,15 +98,24 @@ async function buscar() {
     }
 }
 
-function enviarInforme(ids) {
+function obtenerEscuelaSeleccionada() {
+    if (!f_designacion.value) return '';
+    return f_designacion.options[f_designacion.selectedIndex].text.trim();
+}
+
+function enviarInforme(ids, escuela) {
     if (!ids.length) {
         Salus.toast('No hay postulantes para imprimir.', 'error');
+        return;
+    }
+    if (!escuela) {
+        Salus.toast('Seleccione una escuela.', 'error');
         return;
     }
 
     const form = document.createElement('form');
     form.method = 'POST';
-    form.action = 'reportes/informe_rx.php';
+    form.action = 'reportes/index_rx.php';
     form.target = '_blank';
 
     ids.forEach(id => {
@@ -114,17 +126,24 @@ function enviarInforme(ids) {
         form.appendChild(input);
     });
 
+    const inputEscuela = document.createElement('input');
+    inputEscuela.type = 'hidden';
+    inputEscuela.name = 'designacion';
+    inputEscuela.value = escuela;
+    form.appendChild(inputEscuela);
+
     document.body.appendChild(form);
     form.submit();
     form.remove();
 }
 
 function imprimirTodos() {
-    enviarInforme(idsActuales);
+    enviarInforme(idsActuales, obtenerEscuelaSeleccionada());
 }
 
 function imprimirUno(id) {
-    enviarInforme([id]);
+    const postulante = postulantesActuales.find(item => Number(item.id_postulante) === Number(id));
+    enviarInforme([id], postulante?.escuela || obtenerEscuelaSeleccionada());
 }
 
 Salus.filtrosAutomaticos([txtBuscar, f_designacion, f_fecha], buscar);

@@ -29,3 +29,9 @@ function camposFichaOdonto(array $valores = []): array
     }
     return $resultado;
 }
+
+/** Resultado libre del informe panorámico, siempre almacenado en mayúsculas. */
+function resultadoInformePanoramicoOdonto(array $valores = []): string
+{
+    return normalizarCampoFichaOdonto((string) ($valores['informe_radiografia'] ?? ''));
+}

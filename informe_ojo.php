@@ -52,8 +52,9 @@ include 'menu.php';
     <div class="card-header">
         <div><h2>Resultados</h2><p class="help-text" id="resumen">Use los filtros para buscar postulantes.</p></div>
         <div class="acciones-impresion">
-            <button type="button" class="btn-secondary btn-print" onclick="imprimirTodosOjo('certificacion')">Imprimir todos · Oftalmo Cert</button>
-            <button type="button" class="btn-secondary btn-print" onclick="imprimirTodosOjo('agudeza')">Imprimir todos · Agudeza visual</button>
+            <span class="eco-print-label">Imprimir todos:</span>
+            <button type="button" class="btn-secondary btn-small btn-print" onclick="imprimirTodosOjo('certificacion')">Oftalmo Cert</button>
+            <button type="button" class="btn-secondary btn-small btn-print" onclick="imprimirTodosOjo('agudeza')">Agudeza visual</button>
         </div>
     </div>
     <div class="table-wrap"><table class="data-table">
