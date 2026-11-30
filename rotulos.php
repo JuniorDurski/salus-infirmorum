@@ -6,16 +6,39 @@ include 'menu.php';
 ?>
 
 <style>
-.rotulos-filtros { grid-template-columns: 2fr 1.4fr 1fr; }
+.rotulos-filtros { grid-template-columns: minmax(200px, 2fr) minmax(160px, 1.4fr) minmax(150px, 1fr) auto; }
+.rotulos-card-header { align-items: flex-end; flex-wrap: wrap; gap: 14px 24px; }
+.rotulos-resumen-bloque { flex: 1 1 280px; min-width: 0; }
+.rotulos-resumen-meta { align-items: center; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.rotulos-resumen-meta .help-text { margin: 0; }
+.rotulos-card-header > .rotulos-print-actions.acciones-impresion { flex: 0 1 auto; max-width: none; }
 .rotulos-print-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 9px; }
-.rotulos-formato-etiqueta { color: var(--muted); font-size: .9rem; font-weight: 700; margin-left: 6px; }
-.rotulos-formatos { display: flex; flex-wrap: wrap; gap: 7px; }
+.rotulos-formato-etiqueta { color: var(--muted); font-size: .9rem; font-weight: 700; }
+.rotulos-formatos { display: flex; flex-wrap: wrap; gap: 7px; justify-content: flex-end; }
 .rotulos-seleccion { color: var(--muted); font-size: .9rem; font-weight: 700; }
 .rotulos-check { text-align: center !important; width: 58px; }
 .rotulos-check input { cursor: pointer; }
+@media (max-width: 1100px) {
+    .rotulos-card-header { align-items: stretch; }
+    .rotulos-card-header > .rotulos-print-actions.acciones-impresion {
+        align-items: flex-start;
+        flex: 1 1 100%;
+        flex-direction: column;
+        margin-left: 0;
+    }
+    .rotulos-formatos {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        width: 100%;
+    }
+    .rotulos-formatos .btn-print { justify-content: center; width: 100%; }
+}
 @media (max-width: 820px) {
     .rotulos-filtros { grid-template-columns: 1fr; }
-    .rotulos-formato-etiqueta { margin-left: 0; width: 100%; }
+    .rotulos-resumen-meta { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 560px) {
+    .rotulos-formatos { grid-template-columns: 1fr; }
 }
 </style>
 
@@ -28,7 +51,7 @@ include 'menu.php';
 </div>
 
 <section class="card">
-    <div class="field-grid filtros-informe">
+    <div class="field-grid filtros-informe rotulos-filtros">
         <div class="campo">
             <label for="rotuloTexto">Nombre o documento</label>
             <input type="search" id="rotuloTexto" placeholder="Escriba para buscar…">
@@ -46,12 +69,14 @@ include 'menu.php';
 </section>
 
 <section class="card" style="margin-top:12px">
-    <div class="card-header" style="align-items:flex-end; flex-wrap:wrap">
-        <div>
+    <div class="card-header rotulos-card-header">
+        <div class="rotulos-resumen-bloque">
             <h2>Postulantes</h2>
-            <p class="help-text" id="rotuloResumen">Use los filtros para buscar postulantes.</p>
+            <div class="rotulos-resumen-meta">
+                <p class="help-text" id="rotuloResumen">Use los filtros para buscar postulantes.</p>
+                <span class="rotulos-seleccion" id="rotuloCantidadSeleccionada">0 seleccionados</span>
+            </div>
         </div>
-        <span class="rotulos-seleccion" id="rotuloCantidadSeleccionada">0 seleccionados</span>
         <div class="rotulos-print-actions acciones-impresion">
             <span class="rotulos-formato-etiqueta">Imprimir formato:</span>
             <span class="rotulos-formatos" id="rotuloBotonesFormatos">Cargando formatos…</span>

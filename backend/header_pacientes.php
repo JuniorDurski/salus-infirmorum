@@ -28,6 +28,7 @@ $placeholders = implode(',', array_fill(0, count($listaIds), '?'));
 $sql = "SELECT
             p.id_paciente,
             " . sqlCodigoInforme('p') . " AS codigo_paciente,
+            " . sqlCodigoManualPaciente('p') . " AS codigo_manual,
             p.nombre,
             p.documento,
             " . sqlEdadRegistroPaciente('p') . " AS edad,
@@ -56,6 +57,7 @@ while ($row = $rs->fetch_assoc()) {
         'id_postulante' => $row['id_paciente'],
         'id_paciente' => $row['id_paciente'],
         'codigo_paciente' => trim((string) ($row['codigo_paciente'] ?? '')),
+        'codigo_manual' => trim((string) ($row['codigo_manual'] ?? '')),
         'nombre' => $row['nombre'],
         'ci' => $row['documento'],
         'tipi' => $row['tipi'] ?: '',

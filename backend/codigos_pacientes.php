@@ -122,13 +122,13 @@ function sqlCodigoPaciente(string $alias = 'p'): string
 
 /**
  * Expresión SQL con el código que se imprime en los informes de postulantes:
- * solo el orden ("036") si no tiene código cargado, u "orden-código" ("036-A12")
- * si lo tiene.
+ * "orden-código" ("036-A12") si tiene código cargado, u "orden-id" ("036-58")
+ * si no lo tiene.
  */
 function sqlCodigoInforme(string $alias = 'p'): string
 {
-    return 'COALESCE(CONCAT(' . sqlOrdenDiaPacienteTexto($alias) . ", '-', "
-        . sqlCodigoManualPaciente($alias) . '), ' . sqlOrdenDiaPacienteTexto($alias) . ')';
+    return 'CONCAT(' . sqlOrdenDiaPacienteTexto($alias) . ", '-', COALESCE("
+        . sqlCodigoManualPaciente($alias) . ", {$alias}.id_paciente))";
 }
 
 /**

@@ -39,11 +39,11 @@ $pacientes = array_values(array_filter(array_map(
 
 $configuracion = configurarFuentesInforme([
     'mode' => 'utf-8',
-    'format' => 'legal',
-    'margin_top' => 8,
-    'margin_right' => 8,
-    'margin_bottom' => 8,
-    'margin_left' => 8,
+    'format' => $formato['pagina'] ?? 'legal',
+    'margin_top' => $formato['margen_superior'] ?? 8,
+    'margin_right' => $formato['margen_derecho'] ?? 8,
+    'margin_bottom' => $formato['margen_inferior'] ?? 8,
+    'margin_left' => $formato['margen_izquierdo'] ?? 8,
 ]);
 
 $mpdf = new \Mpdf\Mpdf($configuracion);
@@ -51,19 +51,26 @@ $mpdf->SetTitle($formato['nombre']);
 $mpdf->SetAuthor('Clínica Médica Florentín');
 $mpdf->SetDisplayMode('fullwidth');
 
+$fuente = ($formato['fuente'] ?? 'winarial') === 'timesnewroman' ? 'timesnewroman' : 'winarial';
+$peso = !empty($formato['negrita']) ? 'bold' : 'normal';
+$altoCelda = isset($formato['alto_celda']) ? ' height: ' . (float) $formato['alto_celda'] . 'mm;' : '';
 $mpdf->WriteHTML('<style>
-    body { color: #000; font-family: winarial, freesans, sans-serif; margin: 0; padding: 0; }
-    .rotulo { border: 2mm solid #000; border-collapse: collapse; height: 84mm; margin: 0 0 4mm; page-break-inside: avoid; table-layout: fixed; width: 100%; }
-    .rotulo td { font-family: winarial, freesans, sans-serif; font-size: ' . (int) $formato['tamano_letra'] . 'pt; font-weight: normal; line-height: 1.04; padding: 5mm 7mm; text-align: center; vertical-align: middle; }
+    body { color: #000; font-family: ' . $fuente . ', freesans, sans-serif; margin: 0; padding: 0; }
+    .rotulo { border: ' . (float) ($formato['borde'] ?? 2) . 'mm solid #000; border-collapse: collapse; height: ' . (float) ($formato['alto'] ?? 84) . 'mm; margin: 0 0 ' . (float) ($formato['separacion_rotulos'] ?? 4) . 'mm; page-break-inside: avoid; table-layout: fixed; width: 100%; }
+    .rotulo td {' . $altoCelda . ' font-family: ' . $fuente . ', freeserif, serif; font-size: ' . (int) $formato['tamano_letra'] . 'pt; font-weight: ' . $peso . '; line-height: ' . (float) ($formato['line_height'] ?? 1.04) . '; padding: ' . (float) ($formato['padding_vertical'] ?? 5) . 'mm ' . (float) ($formato['padding_horizontal'] ?? 7) . 'mm; text-align: center; vertical-align: middle; }
     .rotulo-linea { display: block; }
-    .rotulo-linea + .rotulo-linea { margin-top: 3mm; }
+    .rotulo-linea + .rotulo-linea { margin-top: ' . (float) ($formato['separacion_lineas'] ?? 3) . 'mm; }
 </style>');
 
 foreach ($pacientes as $paciente) {
+    $codigoManual = trim((string) ($paciente['codigo_manual'] ?? ''));
     $valores = [
         'codigo' => rotuloHtml(formatearCodigoRotulo((string) ($paciente['codigo_paciente'] ?? ''))),
+        'codigo_completo' => rotuloHtml((string) ($paciente['codigo_paciente'] ?? '')),
+        'codigo_disersanfa' => rotuloHtml($codigoManual !== '' ? $codigoManual : 'SIN CODIGO'),
         'nombre' => rotuloHtml($paciente['nombre']),
         'cedula' => 'C.I.: ' . rotuloHtml(formatearCedulaRotulo((string) $paciente['ci'])),
+        'cedula_disersanfa' => 'CI Nº ' . rotuloHtml(formatearCedulaRotulo((string) $paciente['ci'])),
     ];
     $lineas = '';
     foreach ($formato['campos'] as $campo) {

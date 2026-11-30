@@ -38,6 +38,11 @@ anterior al primer guion. La pantalla crea automáticamente
 un botón identificado por cada formato disponible. Al pulsarlo imprime las filas
 marcadas y, cuando no hay ninguna selección, imprime toda la tabla filtrada.
 
+El formato **Rótulo DISERSANFA** reproduce el Word en hoja Carta con rótulos
+de 199,85 × 87,84 mm, borde de 6 pt y Times New Roman negrita de 28 pt. Imprime
+el código manual arriba (o **SIN CODIGO** si está vacío), seguido del nombre y la cédula, para uno, varios o
+todos los postulantes seleccionados.
+
 ## Pacientes y postulantes
 
 La migración `V25` reactiva **PACIENTES** como módulo permanente en
@@ -79,5 +84,29 @@ emojis del menú por claves de iconos minimalistas (SVG monocromo) definidos en
 La migración `V37` mueve `pacientes.codigo` a `postulantes_arreador_postulante.codigo`,
 al lado de `orden`: el código pertenece al registro del postulante en un convenio.
 Si el postulante todavía no está registrado, el código del formulario se guarda
-junto con el cobro que crea el registro. En los informes se imprime solo el orden
-(`036`) o `orden-código` (`036-A12`) cuando hay código cargado.
+junto con el cobro que crea el registro. En los informes se imprime
+`orden-código` (`036-A12`) cuando hay código cargado y `orden-id paciente`
+(`036-58`) cuando no lo hay.
+
+## Informes odontológicos
+
+La migración `V46` incorpora **POSTULANTES > INFORMES ODONTO**. El módulo
+genera por separado el informe de radiografía panorámica y la ficha
+odontológica, tanto individualmente como para todos los resultados filtrados.
+La ficha conserva el odontograma del modelo de Word y propone resultados de
+boca sana para caries, dientes a extraer, prótesis fija y otros. Los cuatro
+campos se pueden personalizar por postulante; la impresión siempre marca
+**APTO**. Ambos PDF usan el mismo membrete que los informes de ecografía y
+completan automáticamente los datos del postulante.
+
+## Informes oftalmológicos
+
+La migración `V47` incorpora **POSTULANTES > INFORMES OJO**. Desde una sola
+pantalla se puede imprimir, individualmente o en lote, la certificación
+oftalmológica de `OFTALMO CERT` y el `INFORME DE AGUDEZA VISUAL`. El botón
+individual abre un selector de documento y ambos PDF usan el membrete de los
+informes de ecografía con los datos del postulante completados automáticamente.
+
+La migración `V48` guarda en JSON todos los resultados editables de Oftalmología
+y Odonto. Las presiones oculares iniciales se generan una sola vez con valores
+aleatorios entre 12 y 18 mmHg y se conservan para las impresiones posteriores.
