@@ -67,12 +67,22 @@ $sql = 'SELECT p.id_paciente,
                p.grupo_sanguineo,
                finanzas.comision_arreador,
                finanzas.monto_clinica,
-               finanzas.id_arreador_escuela
+               finanzas.id_arreador_escuela,
+               finanzas.saldo
           FROM pacientes p
           LEFT JOIN escuelas e ON e.id_escuela = ' . sqlIdEscuelaPaciente('p') . '
           LEFT JOIN (
-              SELECT ap.id_paciente, ap.id_arreador_escuela, ae.comision_arreador, ae.monto_clinica
+              -- Saldo igual que en postulantes.php: tarifa según sexo menos lo pagado, nunca negativo.
+              SELECT ap.id_paciente, ap.id_arreador_escuela, ae.comision_arreador, ae.monto_clinica,
+                     GREATEST(
+                         CASE WHEN pa.es_femenino = 1
+                              THEN ae.monto_total_mujer ELSE ae.monto_total_hombre END
+                         - COALESCE((SELECT SUM(pg.monto) FROM postulantes_pago pg
+                                     WHERE pg.id_arreador_postulante = ap.id_arreador_postulante), 0),
+                         0
+                     ) AS saldo
               FROM postulantes_arreador_postulante ap
+              INNER JOIN pacientes pa ON pa.id_paciente = ap.id_paciente
               INNER JOIN postulantes_arreador_escuela ae
                       ON ae.id_arreador_escuela = ap.id_arreador_escuela
                      AND ae.anio = YEAR(CURDATE())
@@ -91,6 +101,12 @@ usort($pacientes, static fn(array $a, array $b): int =>
 
 // La columna Código solo aparece si algún paciente tiene un código cargado a mano.
 $hayCodigo = array_filter(array_column($pacientes, 'codigo_manual')) !== [];
+
+// La columna Saldo solo aparece en postulantes si alguno tiene saldo pendiente.
+$haySaldo = $esPostulantes && array_filter(
+    $pacientes,
+    static fn(array $p): bool => (float) ($p['saldo'] ?? 0) > 0
+) !== [];
 
 $filas = [];
 $escuelasReporte = [];
@@ -113,6 +129,10 @@ foreach ($pacientes as $p) {
         'Escuela' => $p['escuela'] ?? '',
         'Rh' => grupoSanguineoCorto($p['grupo_sanguineo']),
     ];
+    if ($haySaldo) {
+        // Sin convenio no hay tarifa: la celda queda vacía.
+        $fila['Saldo'] = $p['saldo'] === null ? '' : importeEntero($p['saldo']);
+    }
     if ($reporte === 'comision') {
         $fila['Comisión'] = importeEntero($p['comision_arreador']);
     } elseif ($reporte === 'clinica') {
@@ -126,12 +146,19 @@ $titulosReporte = [
     'comision' => 'Postulantes y comisión de gestión',
     'clinica' => 'Postulantes y ganancia de la clínica',
 ];
+// Columnas con importes que se suman en la fila TOTAL (siempre son las últimas de la tabla).
 $columnasTotales = ['comision' => 'Comisión', 'clinica' => 'Ganancia'];
-$columnaTotal = $columnasTotales[$reporte] ?? null;
-$totalReporte = $columnaTotal === null ? null : array_sum(array_map(
-    static fn(array $fila): int => (int) str_replace('.', '', (string) ($fila[$columnaTotal] ?? 0)),
-    $filas
-));
+$columnasConTotal = array_values(array_filter([
+    $haySaldo ? 'Saldo' : null,
+    $columnasTotales[$reporte] ?? null,
+]));
+$totalesReporte = [];
+foreach ($columnasConTotal as $columna) {
+    $totalesReporte[$columna] = array_sum(array_map(
+        static fn(array $fila): int => (int) str_replace('.', '', (string) ($fila[$columna] ?? 0)),
+        $filas
+    ));
+}
 $reloj = $conexion->query("SELECT DATE_FORMAT(NOW(), '%Y-%m-%d_%H-%i') AS archivo, DATE_FORMAT(NOW(), '%d/%m/%Y %H:%i') AS generado")->fetch_assoc();
 $base = $entidad . '-' . $reporte . '-' . $reloj['archivo'];
 $tituloReporte = $esPostulantes ? $titulosReporte[$reporte] : 'Lista de pacientes';
@@ -171,7 +198,7 @@ if ($formato === 'xls') {
             : [$convenioDatos['arreador'], $convenioDatos['institucion'], $convenioDatos['escuela']]);
         $datosExcel['Fecha de registro'] = $fechaFiltro;
     }
-    exportarExcel($filas, $base, $tituloReporte, $columnaTotal, $totalReporte, $reloj['generado'], $datosExcel, $filtro);
+    exportarExcel($filas, $base, $tituloReporte, $totalesReporte, $reloj['generado'], $datosExcel, $filtro);
 } else {
     // Cabecera del PDF de postulantes en dos columnas:
     //   Escuela            | Fecha de registro
@@ -190,7 +217,7 @@ if ($formato === 'xls') {
             ],
         ];
     }
-    exportarPdf($filas, $base, $filtro, $tituloReporte, $columnaTotal, $totalReporte, $reloj['generado'], $datosCabecera);
+    exportarPdf($filas, $base, $filtro, $tituloReporte, $totalesReporte, $reloj['generado'], $datosCabecera);
 }
 
 /* ===========================
@@ -228,9 +255,9 @@ function cedulaConPuntos($valor): string
 }
 
 /** Tabla del PDF: cédulas con puntos de miles e importes alineados a la derecha. */
-function tablaHtml(array $filas, ?string $columnaTotal = null, ?int $total = null): string
+function tablaHtml(array $filas, array $totales = []): string
 {
-    $importes = ['Comisión', 'Ganancia'];
+    $importes = ['Saldo', 'Comisión', 'Ganancia'];
     $derecha = ' style="text-align:right"';
     $html = '<table class="lista" border="1"><thead><tr>';
     foreach (array_keys($filas[0]) as $cabecera) {
@@ -247,10 +274,13 @@ function tablaHtml(array $filas, ?string $columnaTotal = null, ?int $total = nul
     }
 
     $html .= '</tbody>';
-    if ($columnaTotal !== null && $total !== null) {
-        $cantidadColumnas = count($filas[0]);
-        $html .= '<tfoot><tr><th colspan="' . ($cantidadColumnas - 1) . '" style="text-align:right">TOTAL</th>'
-            . '<th' . $derecha . '>' . h(importeEntero($total)) . '</th></tr></tfoot>';
+    if ($totales !== []) {
+        // Los totales van bajo las últimas columnas; "TOTAL" ocupa el resto de la fila.
+        $html .= '<tfoot><tr><th colspan="' . (count($filas[0]) - count($totales)) . '" style="text-align:right">TOTAL</th>';
+        foreach ($totales as $total) {
+            $html .= '<th' . $derecha . '>' . h(importeEntero($total)) . '</th>';
+        }
+        $html .= '</tr></tfoot>';
     }
 
     return $html . '</table>';
@@ -261,8 +291,7 @@ function exportarPdf(
     string $base,
     string $filtro,
     string $titulo,
-    ?string $columnaTotal,
-    ?int $total,
+    array $totales,
     string $generado,
     array $datosCabecera = []
 ): void
@@ -318,7 +347,7 @@ function exportarPdf(
         $html .= '<div class="meta">Generado: ' . h($generado) . ' · ' . count($filas) . ' registro(s)'
             . ($filtro !== '' ? ' · Filtro: ' . h($filtro) : '') . '</div>';
     }
-    $html .= $filas === [] ? '<p>Sin registros.</p>' : tablaHtml($filas, $columnaTotal, $total);
+    $html .= $filas === [] ? '<p>Sin registros.</p>' : tablaHtml($filas, $totales);
 
     $mpdf->WriteHTML($html);
     $mpdf->Output($base . '.pdf', 'I');

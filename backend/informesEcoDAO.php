@@ -34,6 +34,9 @@ try {
             if (!tienePermiso($identidad, 'reportes.eco.editar')) {
                 responderJson(['status' => 'error', 'mensaje' => 'No tiene permiso para editar informes ECO.'], 403);
             }
+            if ($_POST === [] && (int) ($_SERVER["CONTENT_LENGTH"] ?? 0) > 0) {
+                responderJson(["status" => "error", "mensaje" => "Las imágenes superan el tamaño máximo permitido por el servidor (" . ini_get("post_max_size") . "). Súbalas en tandas más chicas."], 413);
+            }
             validarCsrf();
             guardarImagenesEco($conexion, $identidad);
             break;
@@ -117,7 +120,7 @@ function estadoImagenesEco(mysqli $db): void
         "SELECT id_postulante, codigo_estudio
          FROM postulantes_informes_eco
          WHERE id_postulante IN ({$marcas})
-           AND (NULLIF(imagen_1, '') IS NOT NULL OR NULLIF(imagen_2, '') IS NOT NULL)"
+           AND JSON_LENGTH(imagenes) > 0"
     );
     $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
     $stmt->execute();
@@ -135,7 +138,7 @@ function obtenerDetalleEco(mysqli $db): void
     exigirPostulanteActivoEco($db, $id, $plantilla);
 
     $stmt = $db->prepare(
-        'SELECT resultados, imagen_1, imagen_2, actualizado_en
+        'SELECT resultados, imagenes, actualizado_en
          FROM postulantes_informes_eco
          WHERE id_postulante = ? AND codigo_estudio = ?'
     );
@@ -155,10 +158,7 @@ function obtenerDetalleEco(mysqli $db): void
         'status' => 'ok',
         'guardado' => $guardado,
         'actualizado_en' => $fila['actualizado_en'] ?? null,
-        'imagenes' => [
-            $fila['imagen_1'] ?? null,
-            $fila['imagen_2'] ?? null,
-        ],
+        'imagenes' => imagenesInformeEco($fila['imagenes'] ?? null),
         'plantilla' => [
             'codigo' => $plantilla['codigo'],
             'nombre' => $plantilla['nombre'],
@@ -213,28 +213,53 @@ function guardarImagenesEco(mysqli $db, array $identidad): void
     );
 
     $stmtAnterior = $db->prepare(
-        'SELECT imagen_1, imagen_2
+        'SELECT imagenes
          FROM postulantes_informes_eco
          WHERE id_postulante = ? AND codigo_estudio = ?'
     );
     $stmtAnterior->bind_param('is', $id, $plantilla['codigo']);
     $stmtAnterior->execute();
-    $filaAnterior = $stmtAnterior->get_result()->fetch_assoc() ?: [];
-    $anteriores = [
-        1 => $filaAnterior['imagen_1'] ?? null,
-        2 => $filaAnterior['imagen_2'] ?? null,
-    ];
+    $anteriores = imagenesInformeEco($stmtAnterior->get_result()->fetch_assoc()['imagenes'] ?? null);
 
     $archivos = [];
-    foreach ([1, 2] as $posicion) {
-        $archivo = $_FILES['imagen_' . $posicion] ?? null;
-        if ($archivo !== null && (int) ($archivo['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-            $archivos[$posicion] = validarImagenInformeEco($archivo);
+    foreach (archivosSubidosEco($_FILES['imagenes'] ?? null) as $archivo) {
+        $archivos[] = validarImagenInformeEco($archivo);
+    }
+
+    // "orden": lista final elegida en pantalla. Cada elemento es "g:<ruta guardada>" o
+    // "n:<índice del archivo nuevo>". Las guardadas que no aparecen se eliminan; los
+    // archivos nuevos que no aparezcan se agregan al final.
+    $orden = json_decode((string) ($_POST['orden'] ?? '[]'), true);
+    if (!is_array($orden)) {
+        responderJson(['status' => 'error', 'mensaje' => 'La lista de imágenes no es válida.'], 400);
+    }
+    $plan = [];
+    $usados = [];
+    foreach ($orden as $elemento) {
+        $elemento = (string) $elemento;
+        if (str_starts_with($elemento, 'g:')) {
+            $ruta = substr($elemento, 2);
+            if (in_array($ruta, $anteriores, true) && !isset($usados[$elemento])) $plan[] = ['g', $ruta];
+        } elseif (str_starts_with($elemento, 'n:') && ctype_digit(substr($elemento, 2))) {
+            $indice = (int) substr($elemento, 2);
+            if (isset($archivos[$indice]) && !isset($usados[$elemento])) $plan[] = ['n', $indice];
+        } else {
+            continue;
         }
+        $usados[$elemento] = true;
+    }
+    foreach (array_keys($archivos) as $indice) {
+        if (!isset($usados['n:' . $indice])) $plan[] = ['n', $indice];
+    }
+    if (count($plan) > MAX_IMAGENES_INFORME_ECO) {
+        responderJson([
+            'status' => 'error',
+            'mensaje' => 'Cada estudio admite como máximo ' . MAX_IMAGENES_INFORME_ECO . ' imágenes.',
+        ], 422);
     }
 
     $nuevosArchivos = [];
-    $imagenesFinales = $anteriores;
+    $rutasNuevas = [];
     $transaccionIniciada = false;
     try {
         if ($archivos !== []) {
@@ -247,7 +272,7 @@ function guardarImagenesEco(mysqli $db, array $identidad): void
                 throw new RuntimeException('No se pudo crear la carpeta para las imágenes ECO.');
             }
 
-            foreach ($archivos as $posicion => $archivo) {
+            foreach ($archivos as $indice => $archivo) {
                 $nombre = bin2hex(random_bytes(16)) . '.jpg';
                 $rutaRelativa = $carpetaRelativa . '/' . $nombre;
                 $rutaAbsoluta = $carpetaAbsoluta . DIRECTORY_SEPARATOR . $nombre;
@@ -255,33 +280,30 @@ function guardarImagenesEco(mysqli $db, array $identidad): void
                     throw new RuntimeException('No se pudo guardar una de las imágenes ECO.');
                 }
                 $nuevosArchivos[] = $rutaRelativa;
-                $imagenesFinales[$posicion] = $rutaRelativa;
+                $rutasNuevas[$indice] = $rutaRelativa;
             }
         }
 
-        foreach ([1, 2] as $posicion) {
-            if (!isset($archivos[$posicion]) && ($_POST['eliminar_imagen_' . $posicion] ?? '') === '1') {
-                $imagenesFinales[$posicion] = null;
-            }
-        }
+        $imagenesFinales = array_map(
+            static fn(array $paso): string => $paso[0] === 'g' ? $paso[1] : $rutasNuevas[$paso[1]],
+            $plan
+        );
 
         $db->begin_transaction();
         $transaccionIniciada = true;
         $actor = (int) $identidad['id_usuario'];
         $codigo = $plantilla['codigo'];
-        $imagen1 = $imagenesFinales[1];
-        $imagen2 = $imagenesFinales[2];
+        $imagenesJson = json_encode($imagenesFinales, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $stmt = $db->prepare(
             'INSERT INTO postulantes_informes_eco
-                (id_postulante, codigo_estudio, resultados, imagen_1, imagen_2, actualizado_por)
-             VALUES (?, ?, ?, ?, ?, ?)
+                (id_postulante, codigo_estudio, resultados, imagenes, actualizado_por)
+             VALUES (?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
-                imagen_1 = VALUES(imagen_1),
-                imagen_2 = VALUES(imagen_2),
+                imagenes = VALUES(imagenes),
                 actualizado_por = VALUES(actualizado_por),
                 actualizado_en = CURRENT_TIMESTAMP'
         );
-        $stmt->bind_param('issssi', $id, $codigo, $resultadoJson, $imagen1, $imagen2, $actor);
+        $stmt->bind_param('isssi', $id, $codigo, $resultadoJson, $imagenesJson, $actor);
         $stmt->execute();
         $db->commit();
         $transaccionIniciada = false;
@@ -291,17 +313,30 @@ function guardarImagenesEco(mysqli $db, array $identidad): void
         throw $e;
     }
 
-    foreach ([1, 2] as $posicion) {
-        if ($anteriores[$posicion] !== null && $anteriores[$posicion] !== $imagenesFinales[$posicion]) {
-            eliminarArchivoInformeEco($anteriores[$posicion]);
-        }
+    foreach (array_diff($anteriores, $imagenesFinales) as $ruta) {
+        eliminarArchivoInformeEco($ruta);
     }
 
     responderJson([
         'status' => 'ok',
         'mensaje' => 'Imágenes ECO guardadas.',
-        'imagenes' => [$imagenesFinales[1], $imagenesFinales[2]],
+        'imagenes' => $imagenesFinales,
     ]);
+}
+
+/** Reordena $_FILES['campo'] (subida múltiple) en una lista de archivos; ignora los vacíos. */
+function archivosSubidosEco($campo): array
+{
+    if (!is_array($campo) || !isset($campo['name'])) return [];
+    if (!is_array($campo['name'])) $campo = array_map(static fn($valor) => [$valor], $campo);
+    $archivos = [];
+    foreach (array_keys($campo['name']) as $i) {
+        $archivo = [];
+        foreach (['name', 'type', 'tmp_name', 'error', 'size'] as $clave) $archivo[$clave] = $campo[$clave][$i] ?? null;
+        if ((int) ($archivo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
+        $archivos[] = $archivo;
+    }
+    return $archivos;
 }
 
 /**

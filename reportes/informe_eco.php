@@ -47,7 +47,7 @@ $listaIds = array_map(static fn(array $paciente): int => (int) $paciente['id_pac
 if ($listaIds !== []) {
     $marcas = implode(',', array_fill(0, count($listaIds), '?'));
     $stmt = $conexion->prepare(
-        "SELECT id_postulante, resultados, imagen_1, imagen_2
+        "SELECT id_postulante, resultados, imagenes
          FROM postulantes_informes_eco
          WHERE codigo_estudio = ? AND id_postulante IN ({$marcas})"
     );
@@ -58,10 +58,7 @@ if ($listaIds !== []) {
     foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $fila) {
         $decodificado = json_decode($fila['resultados'], true);
         if (is_array($decodificado)) $guardados[(int) $fila['id_postulante']] = $decodificado;
-        $imagenesGuardadas[(int) $fila['id_postulante']] = [
-            $fila['imagen_1'] ?: null,
-            $fila['imagen_2'] ?: null,
-        ];
+        $imagenesGuardadas[(int) $fila['id_postulante']] = imagenesInformeEco($fila['imagenes']);
     }
 }
 
@@ -100,22 +97,22 @@ $css = '<style>
     .eco-images { border-collapse: collapse; margin-top: 4mm; page-break-inside: avoid; table-layout: fixed; width: 100%; }
     .eco-images td { padding: 0 2mm; text-align: center; vertical-align: top; width: 50%; }
     .eco-images img { border: 0.2mm solid #555; }
+    .eco-images-continuacion td { padding-bottom: 3mm; }
+    .eco-image-caption { color: #000; font-size: 9pt; margin-top: 1mm; }
+    .eco-continuation-title { margin: 6mm auto 6mm; }
+    .eco-continuation-sub { font-size: 11pt; }
 </style>';
 $mpdf->WriteHTML($css);
 
 $membrete = membreteClinicaHtml();
+// Documento auxiliar (no se imprime) para medir cuántas hojas ocupa cada informe antes de escribirlo.
+$medidor = null;
 
 foreach ($pacientes as $indice => $paciente) {
-    if ($indice > 0) $mpdf->AddPage();
     $resultado = normalizarResultadoInformeEco(
         $plantilla,
         $guardados[(int) $paciente['id_paciente']] ?? []
     );
-    $nombre = ecoHtml($paciente['nombre']);
-    $fecha = ecoHtml($paciente['fecha']);
-    $edad = ecoHtml($paciente['edad']);
-    $ci = ecoHtml($paciente['ci']);
-    $motivo = ecoHtml($resultado['motivo']);
     $imagenesPaciente = [];
     if ($incluirImagenes) {
         foreach ($imagenesGuardadas[(int) $paciente['id_paciente']] ?? [] as $rutaImagen) {
@@ -124,15 +121,45 @@ foreach ($pacientes as $indice => $paciente) {
         }
     }
 
-    $html = '<div class="eco-page">' . $membrete . '
-        <table class="eco-patient">
-            <tr><td><span class="eco-label">PACIENTE:</span> ' . $nombre . '</td><td class="right"><span class="eco-label">FECHA:</span> ' . $fecha . '</td></tr>
-            <tr><td><table class="eco-ci-age"><tr>
-                <td><span class="eco-label">CI:</span> ' . $ci . '</td>
-                <td><span class="eco-label">EDAD:</span> ' . $edad . ' AÑOS</td>
-            </tr></table></td><td class="right"><span class="eco-label">CÓDIGO:</span> ' . ecoHtml($paciente['codigo_paciente']) . '</td></tr>
-        </table>
-        <div class="eco-reason"><span class="eco-label">MOTIVO DEL PRESENTE ESTUDIO:</span>&nbsp;&nbsp;&nbsp; ' . $motivo . '</div>
+    $cuerpo = htmlCuerpoEco($plantilla, $paciente, $resultado, $membrete);
+    $cierre = htmlCierreEco($plantilla, $imagenesPaciente !== []);
+    $cabeceraContinuacion = htmlCabeceraContinuacionEco($plantilla, $paciente, $membrete);
+
+    // Distribución de imágenes: hasta 2 bajo el sello y el resto en hojas de continuación.
+    // Se mide siempre, así también se numera un informe cuyo texto ocupa más de una hoja.
+    if ($medidor === null) {
+        $medidor = new \Mpdf\Mpdf($configuracion);
+        $medidor->WriteHTML($css);
+    }
+    $plan = planImagenesEco($medidor, $imagenesPaciente, $cuerpo, $cierre, $cabeceraContinuacion);
+
+    // Cada postulante es un grupo de páginas propio: {PAGENO}/{nbpg} cuentan solo sus hojas.
+    // Si el informe ocupa más de una hoja (por texto o por imágenes) se numeran todas.
+    if ($indice > 0) $mpdf->AddPage('', '', 1);
+    $mpdf->SetHTMLFooter($plan['total'] > 1
+        ? '<div style="color:#000; font-family:timesnewroman, freeserif, serif; font-size:9pt; text-align:right;">Página {PAGENO} de {nbpg}</div>'
+        : '');
+
+    $mpdf->WriteHTML($cuerpo);
+    $mpdf->WriteHTML($cierre);
+    if ($plan['primera'] !== []) {
+        $mpdf->WriteHTML(htmlImagenesEco($plan['primera'], $mpdf->pgwidth, $plan['altoPrimera'], 0, false));
+    }
+    $numero = count($plan['primera']);
+    foreach ($plan['continuacion'] as $hoja) {
+        $mpdf->AddPage();
+        $mpdf->WriteHTML($cabeceraContinuacion);
+        $mpdf->WriteHTML(htmlImagenesEco($hoja, $mpdf->pgwidth, $plan['altoContinuacion'], $numero, true));
+        $numero += count($hoja);
+    }
+}
+
+$mpdf->Output('Informes_ECO.pdf', 'I');
+
+function htmlCuerpoEco(array $plantilla, array $paciente, array $resultado, string $membrete): string
+{
+    $html = '<div class="eco-page">' . $membrete . htmlDatosPacienteEco($paciente) . '
+        <div class="eco-reason"><span class="eco-label">MOTIVO DEL PRESENTE ESTUDIO:</span>&nbsp;&nbsp;&nbsp; ' . ecoHtml($resultado['motivo']) . '</div>
         <div class="eco-title">' . ecoHtml($plantilla['titulo']) . '</div>
         <div class="eco-introduction">' . nl2br(ecoHtml($resultado['introduccion'])) . '</div>';
 
@@ -162,71 +189,131 @@ foreach ($pacientes as $indice => $paciente) {
         }
     }
 
-    $html .= '</div>';
-    $mpdf->WriteHTML($html);
+    return $html . '</div>';
+}
 
+function htmlDatosPacienteEco(array $paciente): string
+{
+    return '<table class="eco-patient">
+            <tr><td><span class="eco-label">PACIENTE:</span> ' . ecoHtml($paciente['nombre']) . '</td><td class="right"><span class="eco-label">FECHA:</span> ' . ecoHtml($paciente['fecha']) . '</td></tr>
+            <tr><td><table class="eco-ci-age"><tr>
+                <td><span class="eco-label">CI:</span> ' . ecoHtml($paciente['ci']) . '</td>
+                <td><span class="eco-label">EDAD:</span> ' . ecoHtml($paciente['edad']) . ' AÑOS</td>
+            </tr></table></td><td class="right"><span class="eco-label">CÓDIGO:</span> ' . ecoHtml($paciente['codigo_paciente']) . '</td></tr>
+        </table>';
+}
+
+function htmlCierreEco(array $plantilla, bool $tieneImagenes): string
+{
     $mostrarFirma = !empty($plantilla['mostrar_firma']);
     // Estilos en línea: mPDF no aplica las clases anidadas del sello dentro de celdas.
     $sello = '<div style="color:#000; font-family:calibri, freesans, sans-serif; font-size:10pt; font-weight:normal; line-height:1.05; text-align:center;">'
         . '<span style="font-family:timesnewroman, freeserif, serif; font-size:13pt; font-weight:bold;">Dr. Carlos Florentín Báez</span><br>'
         . 'Medicina Familiar<br>Esp. Ecografía - Imagen<br>Reg. Prof. Nº 12.713</div>';
     $cierre = '<div class="eco-page"><div class="eco-signoff">Atentamente.</div>';
-    if ($mostrarFirma && $imagenesPaciente === [] && !empty($plantilla['espacio_foto'])) {
+    if ($mostrarFirma && !$tieneImagenes && !empty($plantilla['espacio_foto'])) {
         $cierre .= '<table class="eco-photo-row"><tr><td class="eco-photo-space">&nbsp;</td><td class="eco-photo-signature">' . $sello . '</td></tr></table>';
     } elseif ($mostrarFirma) {
         $cierre .= '<div class="eco-signature">' . $sello . '</div>';
     }
-    $mpdf->WriteHTML($cierre . '</div>');
-
-    if ($imagenesPaciente !== []) {
-        // Las imágenes van debajo del sello, ajustadas al espacio que quedó libre en la hoja.
-        $margenSuperior = 5;
-        $disponible = $mpdf->h - $mpdf->bMargin - $mpdf->y - $margenSuperior - 2;
-        if ($disponible < 45) {
-            // No entran con un tamaño legible: pasan a la hoja siguiente.
-            $mpdf->AddPage();
-            $disponible = $mpdf->h - $mpdf->bMargin - $mpdf->y - $margenSuperior - 2;
-        }
-        $mpdf->WriteHTML(htmlImagenesEco($imagenesPaciente, $mpdf->pgwidth, min($disponible, 100)));
-    }
+    return $cierre . '</div>';
 }
 
-$mpdf->Output('Informes_ECO.pdf', 'I');
+/** Encabezado de las hojas extra: membrete, datos del paciente y aviso de continuación. */
+function htmlCabeceraContinuacionEco(array $plantilla, array $paciente, string $membrete): string
+{
+    return '<div class="eco-page">' . $membrete . htmlDatosPacienteEco($paciente) . '
+        <div class="eco-title eco-continuation-title">' . ecoHtml($plantilla['titulo']) . '<br><span class="eco-continuation-sub">(CONTINUACIÓN · IMÁGENES)</span></div>
+    </div>';
+}
 
 /**
- * Arma una fila de dos celdas con 1 o 2 imágenes, cada una ajustada a media hoja
- * ($anchoTotal / 2) y a $altoMax mm de alto, respetando su proporción original.
+ * Mide en el documento auxiliar cuánto lugar queda tras el informe y tras el encabezado de
+ * continuación, y reparte las imágenes. Devuelve también el total de hojas del postulante.
  */
-function htmlImagenesEco(array $rutas, float $anchoTotal, float $altoMax): string
+function planImagenesEco(\Mpdf\Mpdf $medidor, array $imagenes, string $cuerpo, string $cierre, string $cabecera): array
 {
-    // Siempre dos celdas de igual ancho: cada imagen en la suya (con una sola, la derecha queda vacía).
-    $rutas = array_slice($rutas, 0, 2);
-    $anchoCaja = ($anchoTotal / 2) - 5;
-    $celdas = '';
-    foreach ($rutas as $ruta) {
-        $info = @getimagesize($ruta);
-        $proporcion = ($info && $info[0] > 0 && $info[1] > 0) ? $info[0] / $info[1] : 4 / 3;
-        $ancho = $anchoCaja;
-        $alto = $ancho / $proporcion;
-        if ($alto > $altoMax) {
-            $alto = $altoMax;
-            $ancho = $alto * $proporcion;
-        }
-        $celdas .= sprintf(
-            '<td><img src="%s" style="width:%.1fmm;height:%.1fmm"></td>',
-            ecoHtml($ruta),
-            $ancho,
-            $alto
-        );
+    $margenSuperior = 7; // margen de .eco-images + holgura
+    $medidor->AddPage();
+    $inicio = $medidor->page;
+    $medidor->WriteHTML($cuerpo);
+    $medidor->WriteHTML($cierre);
+    $libreInforme = $medidor->h - $medidor->bMargin - $medidor->y - $margenSuperior;
+
+    // Si debajo del sello no entran con un tamaño legible, todas pasan a continuación.
+    $primera = $libreInforme >= 45 ? array_slice($imagenes, 0, 2) : [];
+    $altoPrimera = min($libreInforme, 100);
+    if ($primera !== []) {
+        // Se escriben también en el medidor: si por algún milímetro saltan de hoja, se cuenta.
+        $medidor->WriteHTML(htmlImagenesEco($primera, $medidor->pgwidth, $altoPrimera, 0, false));
     }
-    if (count($rutas) === 1) $celdas .= '<td>&nbsp;</td>';
-    return '<table class="eco-images"><tr>' . $celdas . '</tr></table>';
+    $hojasInforme = $medidor->page - $inicio + 1;
+    $resto = array_slice($imagenes, count($primera));
+    if ($resto === []) {
+        return ['primera' => $primera, 'altoPrimera' => $altoPrimera, 'continuacion' => [], 'altoContinuacion' => 0, 'total' => $hojasInforme];
+    }
+
+    $medidor->AddPage();
+    $medidor->WriteHTML($cabecera);
+    $libreContinuacion = $medidor->h - $medidor->bMargin - $medidor->y - $margenSuperior;
+
+    // Hojas de continuación: 2 columnas y tantas filas como entren con imágenes de buen tamaño.
+    $anchoCelda = ($medidor->pgwidth / 2) - 5;
+    $altoFilaIdeal = $anchoCelda * 0.75 + 9; // imagen 4:3 + leyenda + separación
+    $filas = max(1, (int) floor($libreContinuacion / $altoFilaIdeal));
+    $altoImagen = min($anchoCelda * 0.75, ($libreContinuacion / $filas) - 9);
+
+    return [
+        'primera' => $primera,
+        'altoPrimera' => $altoPrimera,
+        'continuacion' => array_chunk($resto, $filas * 2),
+        'altoContinuacion' => $altoImagen,
+        'total' => $hojasInforme + (int) ceil(count($resto) / ($filas * 2)),
+    ];
+}
+
+/**
+ * Arma filas de dos celdas con las imágenes, cada una ajustada a media hoja
+ * ($anchoTotal / 2) y a $altoMax mm de alto, respetando su proporción original.
+ * Con $numerar se agrega la leyenda "Imagen N" (N empieza en $desde + 1).
+ */
+function htmlImagenesEco(array $rutas, float $anchoTotal, float $altoMax, int $desde, bool $numerar): string
+{
+    $anchoCaja = ($anchoTotal / 2) - 5;
+    $filas = '';
+    foreach (array_chunk($rutas, 2) as $f => $par) {
+        $celdas = '';
+        foreach ($par as $c => $ruta) {
+            $info = @getimagesize($ruta);
+            $proporcion = ($info && $info[0] > 0 && $info[1] > 0) ? $info[0] / $info[1] : 4 / 3;
+            $ancho = $anchoCaja;
+            $alto = $ancho / $proporcion;
+            if ($alto > $altoMax) {
+                $alto = $altoMax;
+                $ancho = $alto * $proporcion;
+            }
+            $leyenda = $numerar
+                ? '<div class="eco-image-caption">Imagen ' . ($desde + $f * 2 + $c + 1) . '</div>'
+                : '';
+            $celdas .= sprintf(
+                '<td><img src="%s" style="width:%.1fmm;height:%.1fmm">%s</td>',
+                ecoHtml($ruta),
+                $ancho,
+                $alto,
+                $leyenda
+            );
+        }
+        // Siempre dos celdas de igual ancho: con una sola imagen la derecha queda vacía.
+        if (count($par) === 1) $celdas .= '<td>&nbsp;</td>';
+        $filas .= '<tr>' . $celdas . '</tr>';
+    }
+    return '<table class="eco-images' . ($numerar ? ' eco-images-continuacion' : '') . '">' . $filas . '</table>';
 }
 
 function rutaLocalImagenEco($rutaRelativa): ?string
 {
     $rutaRelativa = (string) $rutaRelativa;
-    if (!preg_match('#^uploads/informes_eco/[0-9]+/[A-Z0-9_]+/[a-f0-9]{32}\.(jpg|png|webp)$#', $rutaRelativa)) {
+    if (!preg_match(PATRON_RUTA_IMAGEN_ECO, $rutaRelativa)) {
         return null;
     }
 
@@ -243,4 +330,3 @@ function ecoHtml($valor): string
 {
     return htmlspecialchars((string) $valor, ENT_QUOTES, 'UTF-8');
 }
-

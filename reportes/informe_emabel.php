@@ -102,6 +102,7 @@ foreach ($pacientes as $index => $p) {
                 ["GLUCOSA",             $glu, "mg/dl", "70 - 110 <br>Prediabetes: 100 - 125 <br>ADA 2020"],
                 ["UREA",                $urea, "mg/dl", "10 - 50"],
                 ["CREATININA",          $crea, "mg/dl", "0,8 - 1,4"],
+                ["ACIDO URICO",         $au, "mg/dl", "H: 2,5 - 6,0 M: 1,5 - 5,0"],
                 ["GOT (AST) CINETICO",  $got, "U/L", "H: hasta 42 <br>M: hasta 32<br>"],
                 ["GPT (ALT) CINETICO",  $gpt, "U/L", "H: hasta 42 <br>M: hasta 32<br>"],
                 ["FOSFATASA ALCALINA",  $fa, "UI/L", "Adultos: 65 - 300 Niños: hasta 645"]

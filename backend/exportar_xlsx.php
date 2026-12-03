@@ -139,8 +139,7 @@ function exportarExcel(
     array $filas,
     string $base,
     string $titulo,
-    ?string $columnaTotal,
-    ?int $total,
+    array $totales,
     string $generado,
     array $datosCabecera,
     string $filtro
@@ -149,7 +148,7 @@ function exportarExcel(
     $anchos = [
         'N°' => 5, 'ID' => 6, 'Orden' => 7, 'Código' => 10, 'Nombre' => 44, 'Documento' => 12,
         'Fecha nac.' => 12, 'Edad' => 6, 'Sexo' => 12, 'Escuela' => 16, 'Rh' => 6,
-        'Teléfono' => 15, 'Fecha registro' => 14, 'Fecha alta' => 14,
+        'Teléfono' => 15, 'Saldo' => 14, 'Fecha registro' => 14, 'Fecha alta' => 14,
     ];
     $numericas = ['N°', 'ID', 'Edad'];
     $columnas = $filas === [] ? ['Nombre'] : array_keys($filas[0]);
@@ -245,7 +244,9 @@ function exportarExcel(
         $c = 0;
         foreach ($datos as $columna => $valor) {
             $ref = columnaExcel($c++) . $fila;
-            if ($columna === $columnaTotal) {
+            if (array_key_exists($columna, $totales) && $valor === '') {
+                $xml .= celdaTexto($ref, '', $alterna ? $sTextoAlt : $sTexto);
+            } elseif (array_key_exists($columna, $totales)) {
                 $xml .= celdaNumero($ref, (int) str_replace('.', '', (string) $valor), $alterna ? $sImporteAlt : $sImporte);
             } elseif (in_array($columna, $numericas, true) && is_numeric($valor)) {
                 $xml .= celdaNumero($ref, $valor, $alterna ? $sEnteroAlt : $sEntero);
@@ -256,14 +257,20 @@ function exportarExcel(
         $filasXml[] = $xml . '</row>';
         $fila++;
     }
-    if ($filas !== [] && $columnaTotal !== null && $total !== null) {
+    if ($filas !== [] && $totales !== []) {
+        // Los totales van bajo las últimas columnas; "TOTAL" se combina en las anteriores.
+        $primerTotal = count($columnas) - count($totales);
         $xml = '<row r="' . $fila . '" ht="20" customHeight="1">' . celdaTexto('A' . $fila, 'TOTAL', $sTotalTexto);
-        for ($c = 1; $c < $n - 1; $c++) {
+        for ($c = 1; $c < $primerTotal; $c++) {
             $xml .= celdaVacia(columnaExcel($c) . $fila, $sTotalTexto);
         }
-        $xml .= celdaNumero($ultima . $fila, $total, $sTotalImporte);
+        foreach (array_values($totales) as $i => $total) {
+            $xml .= celdaNumero(columnaExcel($primerTotal + $i) . $fila, $total, $sTotalImporte);
+        }
         $filasXml[] = $xml . '</row>';
-        $combinadas[] = 'A' . $fila . ':' . columnaExcel($n - 2) . $fila;
+        if ($primerTotal > 1) {
+            $combinadas[] = 'A' . $fila . ':' . columnaExcel($primerTotal - 1) . $fila;
+        }
     }
 
     $cols = '';

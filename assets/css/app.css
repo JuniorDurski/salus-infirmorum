@@ -70,6 +70,18 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, tex
     transition: border-color .15s, box-shadow .15s;
 }
 textarea { min-height: 88px; resize: vertical; }
+
+/* Botón "Examinar…" de los selectores de archivo: mismo aspecto que .btn-secondary.btn-small */
+input[type="file"] { color: var(--muted); font: inherit; font-size: .84rem; max-width: 100%; }
+input[type="file"]::file-selector-button {
+    min-height: 34px; margin-right: .7rem; padding: .4rem .7rem;
+    border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); color: var(--text);
+    font: inherit; font-size: .84rem; font-weight: 700; cursor: pointer;
+    transition: transform .15s ease, background .15s ease;
+}
+input[type="file"]::file-selector-button:hover { background: var(--surface-2); transform: translateY(-1px); }
+input[type="file"]:disabled::file-selector-button { opacity: .55; cursor: not-allowed; transform: none; }
 input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); width: 17px; height: 17px; }
 input[type="file"] { max-width: 100%; color: var(--muted); }

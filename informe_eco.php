@@ -17,16 +17,20 @@ include 'menu.php';
 .eco-study-options button { text-align: left; width: 100%; justify-content: space-between; }
 .eco-estado-imagen { font-size: .72rem; }
 .eco-resultados-titulo { align-items: center; display: flex; flex-wrap: wrap; gap: 14px; }
-.eco-image-editor { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.eco-image-slot { border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
-.eco-image-slot > strong { display: block; margin-bottom: 8px; }
-.eco-image-preview { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; cursor: zoom-in; display: block; height: 180px; margin-bottom: 10px; object-fit: contain; width: 100%; }
-.eco-image-zoom { margin-bottom: 10px; }
+.eco-image-agregar { align-items: center; border: 1px dashed var(--border); border-radius: 12px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin-bottom: 14px; padding: 12px 14px; }
+.eco-image-agregar small { color: var(--muted, #64748b); }
+.eco-image-editor { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.eco-image-vacio { color: var(--muted, #64748b); grid-column: 1 / -1; margin: 0; padding: 18px; text-align: center; }
+.eco-image-slot { border: 1px solid var(--border); border-radius: 12px; display: grid; gap: 8px; padding: 10px; }
+.eco-image-slot-cabecera { align-items: center; display: flex; gap: 6px; justify-content: space-between; }
+.eco-image-slot-cabecera .badge { font-size: .72rem; }
+.eco-image-preview { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; cursor: zoom-in; display: block; height: 140px; object-fit: contain; width: 100%; }
+.eco-image-acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+.eco-image-acciones button { flex: 1 1 auto; }
 .eco-viewer { background: #0b0f14; border: 0; max-height: 96vh; max-width: 96vw; padding: 0; width: auto; }
 .eco-viewer::backdrop { background: rgba(0, 0, 0, .8); }
 .eco-viewer img { display: block; max-height: 90vh; max-width: 94vw; object-fit: contain; }
 .eco-viewer-close { position: absolute; right: 10px; top: 10px; }
-.eco-image-remove { align-items: center; display: flex; font-size: .9rem; gap: 7px; margin-top: 9px; }
 .eco-print-option { align-items: flex-start; border: 1px solid var(--border); border-radius: 12px; display: flex; gap: 10px; padding: 14px; }
 .eco-print-option input { margin-top: 3px; }
 .eco-lote-modal { width: min(1100px, calc(100vw - 30px)); max-height: 94vh; }
@@ -49,7 +53,6 @@ include 'menu.php';
 .eco-lote-carpetas li { align-items: center; background: var(--surface-2); border-radius: 8px; display: flex; gap: 8px; justify-content: space-between; padding: 5px 6px 5px 10px; }
 .eco-lote-carpetas li label { align-items: center; cursor: pointer; display: flex; gap: 8px; min-width: 0; width: 100%; }
 .eco-lote-carpetas li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 680px) { .eco-image-editor { grid-template-columns: 1fr; } }
 </style>
 
 <div class="page-header">
@@ -154,7 +157,12 @@ include 'menu.php';
             <button class="icon-button" type="button" onclick="modalImagenesEco.close()" aria-label="Cerrar">×</button>
         </div>
         <div class="modal-body">
-            <p class="help-text" style="margin-top:0">Puede cargar hasta dos imágenes (JPG, PNG o WEBP, máximo 15 MB cada una). Elegir un archivo reemplaza la imagen de esa posición. Al imprimir se ajustan solas al espacio libre de la hoja.</p>
+            <p class="help-text" style="margin-top:0">JPG, PNG o WEBP, máximo 15 MB cada una. Las dos primeras van en la hoja del informe, debajo del sello;
+                las demás se imprimen en hojas de continuación con el encabezado del paciente. Use las flechas para cambiar el orden.</p>
+            <div class="eco-image-agregar">
+                <span><strong>Agregar imágenes</strong><br><small>Puede elegir varias a la vez. Se suben al guardar.</small></span>
+                <input type="file" id="ecoImagenesNuevas" accept="image/jpeg,image/png,image/webp" multiple>
+            </div>
             <div class="eco-image-editor" id="ecoImagenesSlots"></div>
         </div>
         <div class="modal-footer">
@@ -177,6 +185,7 @@ include 'menu.php';
                 Las carpetas se comparan con los <strong id="loteEcoCantidad">0</strong> postulantes de la lista actual,
                 así que primero filtre por fecha o escuela. Las imágenes se asignan en orden:
                 hombres <em>Abdominal → Testicular</em>; mujeres <em>Abdominal → Ginecológica → Mamaria</em>.
+                En DISERSANFA hay un solo estudio: hombres <em>Testicular</em>; mujeres <em>Ginecológica</em>.
             </p>
             <div class="eco-lote-origenes">
                 <div class="eco-lote-origen">
@@ -384,6 +393,12 @@ async function editarEco(id, codigo) {
     }
 }
 
+// Galería del modal de imágenes: lista ordenada de guardadas ({ruta}) y nuevas ({archivo, url}).
+const MAX_IMAGENES_ECO = 30;
+const MAX_ARCHIVOS_POR_GUARDADO_ECO = 20;          // max_file_uploads de PHP
+const MAX_BYTES_POR_GUARDADO_ECO = 38 * 1024 * 1024; // por debajo de post_max_size (40M)
+let galeriaEco = [];
+
 async function abrirImagenesEco(id, codigo) {
     if (!puedeEditarEco) return;
     const paciente = pacientesEco.find(item => Number(item.id_postulante) === Number(id));
@@ -396,69 +411,76 @@ async function abrirImagenesEco(id, codigo) {
         estudioEcoActual = codigo;
         imagenesEstudioTitulo.textContent = 'Imágenes · ' + detalle.plantilla.nombre;
         imagenesPostulanteTitulo.textContent = Salus.ordenNombre(paciente);
-        const imagenes = Array.isArray(detalle.imagenes) ? detalle.imagenes : [null, null];
-        ecoImagenesSlots.innerHTML = [1, 2].map(posicion => bloqueImagenEco(posicion, imagenes[posicion - 1] || '')).join('');
-        configurarControlesImagenEco(imagenes);
+        galeriaEco = (Array.isArray(detalle.imagenes) ? detalle.imagenes : [])
+            .filter(Boolean)
+            .map(ruta => ({ruta, url: ruta}));
+        ecoImagenesNuevas.value = '';
+        renderGaleriaEco();
         modalImagenesEco.showModal();
     } catch (error) {
         Salus.toast(error.message, 'error');
     }
 }
 
-function bloqueImagenEco(posicion, url) {
-    const existente = Boolean(url);
-    return `<div class="eco-image-slot">
-        <strong>Imagen ${posicion}</strong>
-        <img class="eco-image-preview" id="ecoVistaImagen${posicion}" src="${Salus.escape(url)}" alt="Vista previa de imagen ${posicion}" title="Clic para ver en grande" ${existente ? '' : 'hidden'}>
-        <button class="btn-small btn-secondary eco-image-zoom" type="button" id="ecoVerImagen${posicion}" ${existente ? '' : 'hidden'}>🔍 Ver en grande</button>
-        <input type="file" id="ecoImagen${posicion}" accept="image/jpeg,image/png,image/webp">
-        <label class="eco-image-remove" id="ecoQuitarLabel${posicion}" ${existente ? '' : 'hidden'}>
-            <input type="checkbox" id="ecoQuitarImagen${posicion}"> Quitar la imagen guardada
-        </label>
-    </div>`;
+function renderGaleriaEco() {
+    if (!galeriaEco.length) {
+        ecoImagenesSlots.innerHTML = '<p class="eco-image-vacio">Este estudio no tiene imágenes. Use “Agregar imágenes”.</p>';
+        return;
+    }
+    const total = galeriaEco.length;
+    ecoImagenesSlots.innerHTML = galeriaEco.map((item, i) => {
+        const ubicacion = i < 2 ? 'Hoja del informe' : 'Continuación';
+        const estado = item.archivo ? '<span class="badge">Nueva</span>' : '';
+        return `<div class="eco-image-slot">
+            <div class="eco-image-slot-cabecera"><strong>Imagen ${i + 1}</strong><span>${estado} <span class="badge badge-muted">${ubicacion}</span></span></div>
+            <img class="eco-image-preview" src="${Salus.escape(item.url)}" alt="Imagen ${i + 1}" title="Clic para ver en grande" data-eco-ver="${i}">
+            <div class="eco-image-acciones">
+                <button class="btn-small btn-secondary" type="button" data-eco-mover="${i}" data-paso="-1" ${i === 0 ? 'disabled' : ''} aria-label="Mover antes">←</button>
+                <button class="btn-small btn-secondary" type="button" data-eco-mover="${i}" data-paso="1" ${i === total - 1 ? 'disabled' : ''} aria-label="Mover después">→</button>
+                <button class="btn-small btn-danger" type="button" data-eco-quitar="${i}">Quitar</button>
+            </div>
+        </div>`;
+    }).join('');
 }
 
-function configurarControlesImagenEco(imagenes) {
-    [1, 2].forEach(posicion => {
-        const archivo = document.getElementById(`ecoImagen${posicion}`);
-        const quitar = document.getElementById(`ecoQuitarImagen${posicion}`);
-        const vista = document.getElementById(`ecoVistaImagen${posicion}`);
-        const ver = document.getElementById(`ecoVerImagen${posicion}`);
-        const urlGuardada = imagenes[posicion - 1] || '';
-        const mostrar = (src, visible) => {
-            vista.src = src;
-            vista.hidden = !visible;
-            ver.hidden = !visible;
-        };
-        const ampliar = () => { if (!vista.hidden) verImagenEco(vista.src); };
-        vista.addEventListener('click', ampliar);
-        ver.addEventListener('click', ampliar);
-        archivo.addEventListener('change', () => {
-            const seleccionado = archivo.files[0];
-            if (!seleccionado) {
-                mostrar(urlGuardada, Boolean(urlGuardada) && !quitar.checked);
-                return;
-            }
-            if (seleccionado.size > 15 * 1024 * 1024) {
-                archivo.value = '';
-                Salus.toast('Cada imagen puede pesar como máximo 15 MB.', 'error');
-                return;
-            }
-            const temporal = URL.createObjectURL(seleccionado);
-            urlsTemporalesEco.push(temporal);
-            quitar.checked = false;
-            mostrar(temporal, true);
-        });
-        quitar.addEventListener('change', () => {
-            if (quitar.checked) {
-                archivo.value = '';
-                mostrar(urlGuardada, false);
-            } else {
-                mostrar(urlGuardada, Boolean(urlGuardada));
-            }
-        });
+ecoImagenesSlots.addEventListener('click', event => {
+    const ver = event.target.closest('[data-eco-ver]');
+    if (ver) { verImagenEco(galeriaEco[Number(ver.dataset.ecoVer)].url); return; }
+    const mover = event.target.closest('[data-eco-mover]');
+    if (mover) {
+        const i = Number(mover.dataset.ecoMover);
+        const j = i + Number(mover.dataset.paso);
+        if (j < 0 || j >= galeriaEco.length) return;
+        [galeriaEco[i], galeriaEco[j]] = [galeriaEco[j], galeriaEco[i]];
+        renderGaleriaEco();
+        return;
+    }
+    const quitar = event.target.closest('[data-eco-quitar]');
+    if (quitar) {
+        const [item] = galeriaEco.splice(Number(quitar.dataset.ecoQuitar), 1);
+        if (item?.archivo) URL.revokeObjectURL(item.url);
+        renderGaleriaEco();
+    }
+});
+
+ecoImagenesNuevas.addEventListener('change', () => {
+    const archivos = Array.from(ecoImagenesNuevas.files || []);
+    ecoImagenesNuevas.value = '';
+    const pesados = archivos.filter(archivo => archivo.size > 15 * 1024 * 1024);
+    if (pesados.length) Salus.toast(`Se omitieron ${pesados.length} imagen(es) de más de 15 MB.`, 'error');
+    let validos = archivos.filter(archivo => archivo.size <= 15 * 1024 * 1024);
+    const lugar = MAX_IMAGENES_ECO - galeriaEco.length;
+    if (validos.length > lugar) {
+        Salus.toast(`Cada estudio admite como máximo ${MAX_IMAGENES_ECO} imágenes.`, 'error');
+        validos = validos.slice(0, Math.max(0, lugar));
+    }
+    validos.forEach(archivo => {
+        const url = URL.createObjectURL(archivo);
+        urlsTemporalesEco.push(url);
+        galeriaEco.push({archivo, url});
     });
-}
+    renderGaleriaEco();
+});
 
 function verImagenEco(src) {
     visorImagenEcoImg.src = src;
@@ -491,14 +513,25 @@ frmEco.addEventListener('submit', async event => {
 frmImagenesEco.addEventListener('submit', async event => {
     event.preventDefault();
     if (!postulanteEcoActual || !estudioEcoActual) return;
+    const nuevas = galeriaEco.filter(item => item.archivo);
+    if (nuevas.length > MAX_ARCHIVOS_POR_GUARDADO_ECO) {
+        Salus.toast(`Puede subir hasta ${MAX_ARCHIVOS_POR_GUARDADO_ECO} imágenes nuevas por vez. Guarde y luego agregue las demás.`, 'error');
+        return;
+    }
+    const bytes = nuevas.reduce((suma, item) => suma + item.archivo.size, 0);
+    if (bytes > MAX_BYTES_POR_GUARDADO_ECO) {
+        Salus.toast('Las imágenes nuevas pesan demasiado para un solo guardado. Guarde una parte y luego agregue las demás.', 'error');
+        return;
+    }
     const boton = frmImagenesEco.querySelector('button[type="submit"]');
     const cuerpo = Salus.form({id_postulante:postulanteEcoActual, estudio:estudioEcoActual});
-    [1, 2].forEach(posicion => {
-        const archivo = document.getElementById(`ecoImagen${posicion}`).files[0];
-        const quitar = document.getElementById(`ecoQuitarImagen${posicion}`).checked;
-        if (archivo) cuerpo.append(`imagen_${posicion}`, archivo);
-        if (quitar) cuerpo.append(`eliminar_imagen_${posicion}`, '1');
+    let indiceNuevo = 0;
+    const orden = galeriaEco.map(item => {
+        if (!item.archivo) return 'g:' + item.ruta;
+        cuerpo.append('imagenes[]', item.archivo);
+        return 'n:' + (indiceNuevo++);
     });
+    cuerpo.append('orden', JSON.stringify(orden));
     boton.disabled = true;
     try {
         await Salus.json('backend/informesEcoDAO.php?q=imagenes', {method:'POST', body:cuerpo});
@@ -582,6 +615,17 @@ const ESTUDIOS_LOTE_ECO = {
     MASCULINO: ['ABDOMINAL_URGENCIA', 'TESTICULAR'],
     FEMENINO: ['ABDOMINAL_URGENCIA', 'GINECOLOGICA', 'MAMARIA'],
 };
+// DISERSANFA solo tiene una ecografía por postulante (mismo criterio que estudiosLoteEco en el backend).
+const ESTUDIOS_LOTE_ECO_DISERSANFA = {
+    MASCULINO: ['TESTICULAR'],
+    FEMENINO: ['GINECOLOGICA'],
+};
+function estudiosLoteEcoPaciente(paciente) {
+    const sexo = String(paciente.sexo || '').toUpperCase();
+    const tabla = String(paciente.escuela || '').trim().toUpperCase() === 'DISERSANFA'
+        ? ESTUDIOS_LOTE_ECO_DISERSANFA : ESTUDIOS_LOTE_ECO;
+    return tabla[sexo] || tabla.MASCULINO;
+}
 const ESTADOS_LOTE_ECO = {
     ok: ['badge-success', 'Coincide'],
     ambiguo: ['badge-warn', 'Varios posibles'],
@@ -902,7 +946,7 @@ function actualizarLoteEco() {
             problemas++;
             return;
         }
-        const codigos = ESTUDIOS_LOTE_ECO[String(paciente.sexo).toUpperCase()] || ESTUDIOS_LOTE_ECO.MASCULINO;
+        const codigos = estudiosLoteEcoPaciente(paciente);
         const cantidad = Number(fila.imagenes);
         if (cantidad > codigos.length) {
             tr.classList.add('eco-lote-fila-error');

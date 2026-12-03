@@ -9,6 +9,7 @@
  * ("aguilera_gauto20261102-132226-6BDC/ABD.../*.JPG"). Las imágenes se toman
  * en orden de captura (nombre de archivo) y se asignan a los estudios según
  * el sexo: hombres Abdominal, Testicular; mujeres Abdominal, Ginecológica, Mamaria.
+ * DISERSANFA solo hace un estudio: hombres Testicular; mujeres Ginecológica.
  *
  * El zip se conserva en uploads/informes_eco/lotes/; las imágenes se extraen
  * a archivos temporales que se borran al terminar.
@@ -19,8 +20,14 @@ const LOTE_ECO_MAX_ENTRADAS = 5000;
 const LOTE_ECO_MAX_IMAGEN = 15 * 1024 * 1024;
 const LOTE_ECO_SIMILITUD_MINIMA = 0.75;
 
-function estudiosLoteEco(bool $esFemenino): array
+require_once __DIR__ . '/codigos_pacientes.php';
+
+function estudiosLoteEco(bool $esFemenino, ?string $escuela = null): array
 {
+    // DISERSANFA solo tiene una ecografía por postulante.
+    if (strtoupper(trim((string) $escuela)) === 'DISERSANFA') {
+        return $esFemenino ? ['GINECOLOGICA'] : ['TESTICULAR'];
+    }
     return $esFemenino
         ? ['ABDOMINAL_URGENCIA', 'GINECOLOGICA', 'MAMARIA']
         : ['ABDOMINAL_URGENCIA', 'TESTICULAR'];
@@ -261,7 +268,12 @@ function aplicarLoteEco(mysqli $db, array $identidad): void
     }
     if ($porPostulante === []) throw new RuntimeException('No hay carpetas asignadas a postulantes.');
 
-    $stmtPaciente = $db->prepare('SELECT nombre, es_femenino FROM pacientes WHERE id_paciente = ? AND activo = 1');
+    $stmtPaciente = $db->prepare(
+        'SELECT p.nombre, p.es_femenino, e.nombre AS escuela
+           FROM pacientes p
+           LEFT JOIN escuelas e ON e.id_escuela = ' . sqlIdEscuelaPaciente('p') . '
+          WHERE p.id_paciente = ? AND p.activo = 1'
+    );
     $actor = (int) $identidad['id_usuario'];
     $resumen = ['cargadas' => 0, 'omitidas' => 0, 'postulantes' => 0, 'errores' => []];
 
@@ -274,7 +286,7 @@ function aplicarLoteEco(mysqli $db, array $identidad): void
                 $resumen['errores'][] = "{$carpeta}: el postulante ya no está activo.";
                 continue;
             }
-            $codigos = estudiosLoteEco((int) $paciente['es_femenino'] === 1);
+            $codigos = estudiosLoteEco((int) $paciente['es_femenino'] === 1, $paciente['escuela'] ?? null);
             $imagenes = $carpetas[$carpeta];
             if (count($imagenes) > count($codigos)) {
                 $resumen['errores'][] = "{$paciente['nombre']}: la carpeta tiene " . count($imagenes)
@@ -309,11 +321,12 @@ function aplicarLoteEco(mysqli $db, array $identidad): void
  */
 function guardarImagenLoteEco(mysqli $db, ZipArchive $zip, string $entrada, int $id, string $codigo, int $actor, bool $reemplazar): bool
 {
-    $stmt = $db->prepare('SELECT imagen_1 FROM postulantes_informes_eco WHERE id_postulante = ? AND codigo_estudio = ?');
+    $stmt = $db->prepare('SELECT imagenes FROM postulantes_informes_eco WHERE id_postulante = ? AND codigo_estudio = ?');
     $stmt->bind_param('is', $id, $codigo);
     $stmt->execute();
-    $anterior = $stmt->get_result()->fetch_assoc()['imagen_1'] ?? null;
-    if ($anterior !== null && $anterior !== '' && !$reemplazar) return false;
+    $imagenesActuales = imagenesInformeEco($stmt->get_result()->fetch_assoc()['imagenes'] ?? null);
+    $anterior = $imagenesActuales[0] ?? null;
+    if ($anterior !== null && !$reemplazar) return false;
 
     $info = $zip->statName($entrada);
     if ($info === false || (int) $info['size'] <= 0 || (int) $info['size'] > LOTE_ECO_MAX_IMAGEN) {
@@ -351,17 +364,19 @@ function guardarImagenLoteEco(mysqli $db, ZipArchive $zip, string $entrada, int 
             normalizarResultadoInformeEco(plantillaInformeEco($codigo), []),
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
         );
-        // Solo toca imagen_1: el texto del informe y la imagen 2 se conservan.
+        // Solo reemplaza la primera imagen: el texto del informe y las demás imágenes se conservan.
+        $imagenesActuales[0] = $rutaRelativa;
+        $imagenesJson = json_encode(array_values($imagenesActuales), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $stmt = $db->prepare(
             'INSERT INTO postulantes_informes_eco
-                (id_postulante, codigo_estudio, resultados, imagen_1, actualizado_por)
+                (id_postulante, codigo_estudio, resultados, imagenes, actualizado_por)
              VALUES (?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
-                imagen_1 = VALUES(imagen_1),
+                imagenes = VALUES(imagenes),
                 actualizado_por = VALUES(actualizado_por),
                 actualizado_en = CURRENT_TIMESTAMP'
         );
-        $stmt->bind_param('isssi', $id, $codigo, $resultadoJson, $rutaRelativa, $actor);
+        $stmt->bind_param('isssi', $id, $codigo, $resultadoJson, $imagenesJson, $actor);
         $stmt->execute();
     } catch (Throwable $e) {
         if ($rutaRelativa !== null) eliminarArchivoInformeEco($rutaRelativa);

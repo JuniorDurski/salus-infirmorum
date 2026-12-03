@@ -181,3 +181,22 @@ function textoInformeEco($valor, int $maximo): string
     return mb_substr($texto, 0, $maximo, 'UTF-8');
 }
 
+
+/** Patrón de las rutas de imágenes ECO guardadas en uploads/. */
+const PATRON_RUTA_IMAGEN_ECO = '#^uploads/informes_eco/[0-9]+/[A-Z0-9_]+/[a-f0-9]{32}\.(jpg|png|webp)$#';
+
+/**
+ * Convierte la columna JSON `imagenes` en una lista ordenada de rutas válidas.
+ */
+function imagenesInformeEco($json): array
+{
+    $lista = is_string($json) && $json !== '' ? json_decode($json, true) : [];
+    if (!is_array($lista)) return [];
+    return array_values(array_filter(
+        array_map('strval', $lista),
+        static fn(string $ruta): bool => preg_match(PATRON_RUTA_IMAGEN_ECO, $ruta) === 1
+    ));
+}
+
+/** Tope de imágenes por estudio ECO (solo para evitar cargas accidentales enormes). */
+const MAX_IMAGENES_INFORME_ECO = 30;
