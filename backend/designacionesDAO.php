@@ -38,6 +38,33 @@ try {
                 responderError('Ingrese el nombre de la escuela.');
             }
 
+            // El nombre es único (uk_escuelas_nombre): se avisa antes de chocar con el índice.
+            $stmt = $conexion->prepare(
+                'SELECT id_escuela, activo FROM escuelas WHERE nombre = ? AND id_escuela <> ? LIMIT 1'
+            );
+            $stmt->bind_param('si', $nombre, $id);
+            $stmt->execute();
+            $existente = $stmt->get_result()->fetch_assoc();
+
+            if ($existente) {
+                if ((int) $existente['activo'] === 1) {
+                    responderError("La escuela {$nombre} ya existe.");
+                }
+                if ($id > 0) {
+                    responderError("Ya existe una escuela {$nombre} dada de baja.");
+                }
+
+                // Alta de una escuela dada de baja: se reactiva la existente en lugar de duplicarla.
+                $idExistente = (int) $existente['id_escuela'];
+                $stmt = $conexion->prepare(
+                    'UPDATE escuelas SET activo = 1, id_pais = ? WHERE id_escuela = ?'
+                );
+                $stmt->bind_param('ii', $idPais, $idExistente);
+                $stmt->execute();
+                echo json_encode(['status' => 'ok']);
+                break;
+            }
+
             if ($id > 0) {
                 $stmt = $conexion->prepare(
                     'UPDATE escuelas SET nombre = ?, id_pais = ? WHERE id_escuela = ?'
@@ -70,6 +97,9 @@ try {
             responderError('Operación no válida.');
     }
 } catch (mysqli_sql_exception $e) {
+    if ($e->getCode() === 1062) {
+        responderError('La escuela ya existe.');
+    }
     http_response_code(422);
     echo json_encode(['status' => 'error', 'mensaje' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
 }
