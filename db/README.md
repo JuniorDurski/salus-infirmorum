@@ -210,6 +210,27 @@ desde el `orden_inicio` del convenio. Se recalcula al registrar un postulante,
 al activarlo o desactivarlo y al cambiar el `orden_inicio`. Los informes usan el
 orden del último registro del paciente para el código `NNN-ID`.
 
+## Informe CARDIO
+
+La migración `V51` incorpora **POSTULANTES > INFORME CARDIO** y la tabla
+`postulantes_informes_cardio` (un registro por postulante y estudio, resultados
+como JSON). Las plantillas están en `backend/informes_cardio_service.php`; la
+primera es el electrocardiograma. Mientras un informe no se edite, sus valores
+numéricos se generan al azar dentro del rango normal (con 10 puntos de margen en
+cada extremo; QTc según sexo), de forma estable por postulante: la pantalla y
+todas las impresiones muestran los mismos valores. Al guardar se conservan los
+valores editados; «Restablecer automáticos» borra el registro.
+
+La migración `V52` agrega la **ergometría** (`backend/informes_ergometria_service.php`
+y `reportes/informe_ergometria.php`) y la columna `imagenes` (JSON con las rutas de
+los trazados subidos a `uploads/informes_cardio/<id>/<ESTUDIO>/`). La prueba se
+genera con protocolo Bruce: FC de reposo 70-90, FC pico entre la submáxima + 10 y
+la máxima − 10 (220 − edad), PAS de reposo 100-130 y pico 140-180, PAD 70-80 y ST
+por derivación dentro de valores normales. El cuadro «Resultados» y los gráficos de
+tendencias se calculan desde la tabla de etapas. Los trazados (hojas 3 y 4 del
+equipo) no se generan: se suben como imágenes y se imprimen una por hoja. Si el
+registro tiene imágenes, «Restablecer automáticos» vacía los resultados y las conserva.
+
 ## Catálogos referenciales para nuevas instalaciones
 
 Escuelas, menús, permisos, roles y sus permisos, convenios y arreadores, estudios
