@@ -67,6 +67,7 @@ $titulosRuta = [
     'informe_eco.php' => 'Informe ECO',
     'informe_cardio.php' => 'Informe CARDIO',
     'informe_audiometria.php' => 'Informe audiometría',
+    'informe_ginecologia.php' => 'Informe ginecológico',
     'rotulos.php' => 'Imprimir rótulos',
     'usuarios.php' => 'Usuarios', 'roles.php' => 'Roles',
     'permisos.php' => 'Permisos', 'menus.php' => 'Menús',

@@ -5,7 +5,8 @@
  *   Hoja 1: membrete, datos del estudio, resultados y conclusiones.
  *   Hoja 2: tabla de etapas, nivel y pendiente ST, y gráficos de tendencias calculados
  *           a partir de la tabla de etapas.
- *   Hojas siguientes: una por cada imagen adjunta (trazados del equipo).
+ *   Hojas siguientes: una por cada imagen adjunta (trazados del equipo); sin imágenes,
+ *   los trazados del modelo de Word.
  * La numeración "Hoja N" empieza de nuevo en cada postulante.
  */
 
@@ -51,9 +52,13 @@ function imprimirErgometria(array $plantilla, array $pacientes, array $guardados
         foreach (graficosErgometria($etapas) as $nombre => $png) $mpdf->imageVars[$clave . '_' . $nombre] = $png;
         $mpdf->WriteHTML(htmlCabeceraContinuacionErgometria($paciente) . htmlHoja2Ergometria($resultado, $etapas, $clave));
 
-        foreach ($imagenesGuardadas[(int) $paciente['id_paciente']] ?? [] as $ruta) {
-            $local = rutaLocalImagenCardio($ruta);
-            if ($local === null) continue;
+        $trazados = array_values(array_filter(array_map(
+            'rutaLocalImagenCardio',
+            $imagenesGuardadas[(int) $paciente['id_paciente']] ?? []
+        )));
+        // Sin trazados subidos se usan los del modelo (hojas 3 y 4), hasta que se generen solos.
+        if ($trazados === []) $trazados = trazadosModeloErgometria();
+        foreach ($trazados as $local) {
             $mpdf->AddPage();
             $mpdf->WriteHTML(htmlCabeceraContinuacionErgometria($paciente) . htmlImagenErgometria($local, $mpdf));
         }
@@ -194,6 +199,17 @@ function htmlHoja2Ergometria(array $resultado, array $etapas, string $claveGrafi
         . '<tr><td style="padding:1mm; text-align:center;">' . $img('presion') . '</td><td style="padding:1mm; text-align:center;">' . $img('doble') . '</td></tr>'
         . '</table>';
     return $html;
+}
+
+/** Trazados de las hojas 3 y 4 del modelo de Word (images/ergometria_trazado_hoja*.png). */
+function trazadosModeloErgometria(): array
+{
+    $rutas = [];
+    foreach (['hoja3', 'hoja4'] as $hoja) {
+        $ruta = str_replace('\\', '/', dirname(__DIR__) . "/images/ergometria_trazado_$hoja.png");
+        if (is_file($ruta)) $rutas[] = $ruta;
+    }
+    return $rutas;
 }
 
 /** Hoja con una imagen adjunta, ajustada al espacio libre conservando su proporción. */

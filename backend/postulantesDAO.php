@@ -246,6 +246,11 @@ function buscarPacientes(mysqli $conexion): void
         $params[] = $fecha;
         $types .= 's';
     }
+    // Filtro opcional por sexo (p. ej. el informe ginecológico solo lista mujeres).
+    $sexo = strtoupper(trim($_GET['sexo'] ?? ''));
+    if ($sexo === 'FEMENINO' || $sexo === 'MASCULINO') {
+        $where[] = 'p.es_femenino = ' . ($sexo === 'FEMENINO' ? '1' : '0');
+    }
 
     // Informes: por día (reciente primero) y dentro del día por número de orden.
     $orden = ($_GET['orden'] ?? '') === 'orden_dia'

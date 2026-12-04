@@ -228,8 +228,20 @@ genera con protocolo Bruce: FC de reposo 70-90, FC pico entre la submáxima + 10
 la máxima − 10 (220 − edad), PAS de reposo 100-130 y pico 140-180, PAD 70-80 y ST
 por derivación dentro de valores normales. El cuadro «Resultados» y los gráficos de
 tendencias se calculan desde la tabla de etapas. Los trazados (hojas 3 y 4 del
-equipo) no se generan: se suben como imágenes y se imprimen una por hoja. Si el
+equipo) todavía no se generan: se suben como imágenes y se imprimen una por hoja;
+sin imágenes se imprimen los del modelo de Word (`images/ergometria_trazado_hoja3.png`
+y `hoja4.png`). Si el
 registro tiene imágenes, «Restablecer automáticos» vacía los resultados y las conserva.
+
+## Informe GINECO
+
+La migración `V53` incorpora **POSTULANTES > INFORME GINECO** (`informe_ginecologia.php`),
+con los permisos `reportes.ginecologia.imprimir` y `menu.postulantes.ginecologia`, otorgados a
+ADMIN, PROFESIONAL y al rol `INFO_GINECO_POSTULANTES`. La búsqueda solo lista postulantes
+de sexo femenino. Igual que RX, el informe es de texto fijo (modelo `doc/informe ginecologia.docx`)
+y pasa por el enrutador `reportes/index_ginecologia.php`: hoy todas las escuelas usan
+`reportes/informe_ginecologia.php`; para un diseño propio de una escuela se crea otro archivo
+y se apunta en `$mapaInformes`.
 
 ## Catálogos referenciales para nuevas instalaciones
 
