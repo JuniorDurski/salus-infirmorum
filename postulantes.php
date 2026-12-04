@@ -107,6 +107,20 @@ include 'menu.php';
     <div class="modal-footer" style="gap:10px"><button class="btn-secondary" type="button" onclick="modalObservacionesRegistro.close()">Cerrar</button><?php if ($puedeEditar): ?><button type="button" id="btnGuardarObservacionRegistro" onclick="guardarObservacionRegistro()">Guardar observación</button><?php endif; ?></div>
 </dialog>
 
+<?php if ($puedeEditar): ?>
+<dialog class="modal modal-small" id="modalRhCodigo">
+    <form id="formRhCodigo" class="modal-form" autocomplete="off">
+        <div class="modal-header"><div><span class="eyebrow">Asignar Rh y Cod</span><h2 id="tituloRhCodigo">Postulante</h2></div><button class="icon-button" type="button" onclick="modalRhCodigo.close()" aria-label="Cerrar">×</button></div>
+        <div class="modal-body">
+            <div class="campo"><label for="rhCodigoCodigo">Código</label><input id="rhCodigoCodigo" maxlength="20" placeholder="Vacío = código generado"></div>
+            <div class="campo"><label for="rhCodigoGrupo">Grupo sanguíneo (Rh)</label><select id="rhCodigoGrupo"></select></div>
+            <div id="mensajeRhCodigo" class="mensaje" role="status"></div>
+        </div>
+        <div class="modal-footer" style="gap:10px"><button class="btn-secondary" type="button" onclick="modalRhCodigo.close()">Cancelar</button><button type="submit" id="btnGuardarRhCodigo">Guardar</button></div>
+    </form>
+</dialog>
+<?php endif; ?>
+
 <dialog class="modal modal-wide payment-modal" id="modalPagos">
     <div class="modal-header">
         <div><span class="eyebrow">Pagos del postulante</span><h2 id="tituloPagos">Pagos</h2><p class="help-text" id="resumenCobro"></p></div>
@@ -281,6 +295,7 @@ function abrirMenuAcciones(event,idPaciente,idAsignacion,conSaldo){
     const opciones=[
         puedeEditarPacientes||idAsignacion?['Gestion de Pagos',()=>abrirPagos(idPaciente),'']:null,
         idAsignacion?['Observaciones',()=>abrirObservacionesRegistro(idAsignacion),'']:null,
+        puedeEditarPacientes&&idAsignacion?['Asignar Rh y Cod',()=>abrirRhCodigo(idAsignacion),'']:null,
         puedeEditarPacientes?['Editar Postulante',()=>editar(idPaciente),'']:null,
         puedeEditarPacientes?['Desactivar',()=>idAsignacion?desactivarRegistro(idAsignacion):eliminar(idPaciente),'peligro']:null
     ].filter(Boolean);
@@ -302,6 +317,35 @@ document.addEventListener('click',event=>{if(!menuAcciones.contains(event.target
 document.addEventListener('keydown',event=>{if(event.key==='Escape')cerrarMenuAcciones();});
 window.addEventListener('scroll',cerrarMenuAcciones,true);
 window.addEventListener('resize',cerrarMenuAcciones);
+
+/* ---------- Asignar Rh y Cod: pacientes.grupo_sanguineo y postulantes_arreador_postulante.codigo ---------- */
+let rhCodigo=null; // {idAsignacion}
+function abrirRhCodigo(idAsignacion){
+    const a=(finanzas.asignaciones||[]).find(x=>Number(x.id_arreador_postulante)===Number(idAsignacion));
+    const p=a&&pacientes.find(x=>Number(x.id_paciente)===Number(a.id_paciente));
+    if(!p)return;
+    rhCodigo={idAsignacion:Number(idAsignacion)};
+    tituloRhCodigo.textContent=Salus.ordenNombre(p);
+    // Mismas opciones que el formulario del postulante.
+    rhCodigoGrupo.innerHTML=grupo_sanguineo.innerHTML;
+    rhCodigoGrupo.value=p.grupo_sanguineo||'';
+    rhCodigoCodigo.value=p.codigo||'';
+    rhCodigoCodigo.placeholder=`Vacío = ${p.codigo_generado||'código generado'}`;
+    mensajeRhCodigo.textContent='';
+    modalRhCodigo.showModal();
+    rhCodigoCodigo.focus();rhCodigoCodigo.select();
+}
+if(puedeEditarPacientes)formRhCodigo.addEventListener('submit',async event=>{
+    event.preventDefault();if(!rhCodigo)return;
+    mensajeRhCodigo.textContent='';btnGuardarRhCodigo.disabled=true;
+    try{
+        await Salus.json('backend/postulantesDAO.php?q=rh_codigo',{method:'POST',body:Salus.form({
+            id_arreador_postulante:rhCodigo.idAsignacion,codigo:rhCodigoCodigo.value.trim(),grupo_sanguineo:rhCodigoGrupo.value
+        })});
+        Salus.toast('Rh y código guardados.');modalRhCodigo.close();await cargar();
+    }catch(error){mensajeRhCodigo.textContent=error.message;}
+    finally{btnGuardarRhCodigo.disabled=false;}
+});
 
 /* ---------- Observaciones del registro (comentarios por usuario, como en atención) ---------- */
 let observacionesRegistro=null; // {idAsignacion}

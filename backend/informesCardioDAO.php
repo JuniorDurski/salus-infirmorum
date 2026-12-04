@@ -141,6 +141,8 @@ function obtenerDetalleCardio(mysqli $db): void
     ];
     if ($plantilla['tipo'] === 'ergometria') {
         $datosPlantilla['estructura'] = estructuraErgometria();
+    } elseif ($plantilla['tipo'] === 'ecocardio') {
+        $datosPlantilla['estructura'] = estructuraEcocardio();
     } else {
         $datosPlantilla['campos'] = array_map(static fn(array $campo): array => [
             'clave' => $campo['clave'],
@@ -166,6 +168,9 @@ function generarValoresCardio(mysqli $db): void
 {
     $plantilla = exigirPlantillaCardio($_GET['estudio'] ?? '');
     $paciente = exigirPostulanteActivoCardio($db, (int) ($_GET['id_postulante'] ?? 0), $plantilla);
+    if ($plantilla['tipo'] === 'ecocardio') {
+        responderJson(['status' => 'ok', 'resultado' => generarResultadoEcocardio($plantilla, $paciente, azarNuevoErgometria())]);
+    }
     if ($plantilla['tipo'] !== 'ergometria') {
         responderJson(['status' => 'error', 'mensaje' => 'Este estudio genera sus valores en la pantalla.'], 400);
     }
@@ -323,14 +328,16 @@ function exigirPlantillaCardio($codigo): array
 
 /**
  * Valida que el postulante exista y corresponda al estudio.
- * Devuelve ['id', 'sexo', 'edad'] (edad al registrarse, como en los informes).
+ * Devuelve ['id', 'sexo', 'edad', 'escuela'] (edad al registrarse, como en los informes).
  */
 function exigirPostulanteActivoCardio(mysqli $db, int $id, array $plantilla): array
 {
     if ($id <= 0) responderJson(['status' => 'error', 'mensaje' => 'Postulante no válido.'], 400);
     $stmt = $db->prepare(
-        'SELECT p.es_femenino, ' . sqlEdadRegistroPaciente('p') . ' AS edad
-         FROM pacientes p WHERE p.id_paciente = ? AND p.activo = 1'
+        'SELECT p.es_femenino, ' . sqlEdadRegistroPaciente('p') . ' AS edad, e.nombre AS escuela
+         FROM pacientes p
+         LEFT JOIN escuelas e ON e.id_escuela = ' . sqlIdEscuelaPaciente('p') . '
+         WHERE p.id_paciente = ? AND p.activo = 1'
     );
     $stmt->bind_param('i', $id);
     $stmt->execute();
@@ -345,7 +352,7 @@ function exigirPostulanteActivoCardio(mysqli $db, int $id, array $plantilla): ar
             'mensaje' => 'El estudio ' . $plantilla['nombre'] . ' no corresponde al sexo del postulante.',
         ], 422);
     }
-    return ['id' => $id, 'sexo' => $sexo, 'edad' => (int) $fila['edad']];
+    return ['id' => $id, 'sexo' => $sexo, 'edad' => (int) $fila['edad'], 'escuela' => (string) ($fila['escuela'] ?? '')];
 }
 
 function idsInformeCardio($valores): array

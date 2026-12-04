@@ -9,12 +9,14 @@
  * dentro de ese rango. El azar es fijo por postulante y campo (se deriva de un hash),
  * así el valor no cambia entre la pantalla y las distintas impresiones.
  *
- * "tipo" indica cómo se edita e imprime: "parametros" (lista de campos, como el ECG)
- * o "ergometria" (prueba de esfuerzo; ver informes_ergometria_service.php).
+ * "tipo" indica cómo se edita e imprime: "parametros" (lista de campos, como el ECG),
+ * "ergometria" (prueba de esfuerzo; ver informes_ergometria_service.php) o "ecocardio"
+ * (ecocardiograma Doppler; ver informes_ecocardio_service.php).
  * "imagenes" habilita adjuntar imágenes (los trazados del equipo) que se imprimen al final.
  */
 
 require_once __DIR__ . '/informes_ergometria_service.php';
+require_once __DIR__ . '/informes_ecocardio_service.php';
 
 function plantillasInformeCardio(): array
 {
@@ -54,6 +56,24 @@ function plantillasInformeCardio(): array
             'sexo' => null,
             'imagenes' => true,
             'conclusion' => "PRUEBA ERGOMETRICA NEGATIVA PARA ISQUEMIA\nBUENA CAPACIDAD FISICA\nNO ARRITMIAS\nBUEN CONTROL TENSIONAL",
+        ],
+        'ECOCARDIO_DOPPLER' => [
+            'nombre' => 'Doppler',
+            'tipo' => 'ecocardio',
+            'titulo' => ' Informe de Ecocardiografía-Doppler-Color',
+            'formato' => 'A4',
+            'sexo' => null,
+            'imagenes' => false,
+            // Texto del cuadro de conclusión del modelo Excel del Dr. Meza.
+            'conclusion' => "Cavidades cardiacas de dimensiones conservadas\n"
+                . "Buena función sistólica ventricular izquierda.\n"
+                . "Motilidad segmentaria normal en reposo.\n"
+                . "Alteración de la relajación ventricular izquierda con presiones de llenado normales\n"
+                . "Parametros de funcion diastólica dentro limites normales\n"
+                . "Ausencia de anomalías valvulares significativas.\n"
+                . "Presiones pulmonares normales.\n"
+                . "ECOCARDIOGRAMA NORMAL",
+            'firma' => ['nombre' => 'Dr. Alfredo Meza', 'especialidad' => 'Cardiólogo', 'registro' => 'RP 12783'],
         ],
     ];
 
@@ -112,6 +132,7 @@ function resultadoPredeterminadoInformeCardio(array $plantilla, int $idPostulant
 function normalizarResultadoInformeCardio(array $plantilla, array $resultado, array $paciente): array
 {
     if ($plantilla['tipo'] === 'ergometria') return normalizarResultadoErgometria($plantilla, $resultado, $paciente);
+    if ($plantilla['tipo'] === 'ecocardio') return normalizarResultadoEcocardio($plantilla, $resultado, $paciente);
     $idPostulante = (int) $paciente['id'];
     $sexo = (string) $paciente['sexo'];
     $predeterminado = resultadoPredeterminadoInformeCardio($plantilla, $idPostulante, $sexo);

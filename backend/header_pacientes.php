@@ -36,6 +36,7 @@ $sql = "SELECT
             p.grupo_sanguineo AS tipi,
             DATE_FORMAT(" . sqlMomentoRegistroPaciente('p') . ", '%d/%m/%Y') AS fecha,
             DATE_FORMAT(p.fecha_nacimiento, '%d/%m/%Y') AS fecha_nacimiento,
+            e.nombre AS escuela,
             CONCAT(" . sqlCodigoInforme('p') . ", ' - ', COALESCE(e.nombre, '')) AS codigo
         FROM pacientes p
         LEFT JOIN escuelas e ON e.id_escuela = " . sqlIdEscuelaPaciente('p') . "
@@ -66,6 +67,7 @@ while ($row = $rs->fetch_assoc()) {
         'sexo' => $row['sexo'],
         'fecha' => $row['fecha'],
         'fecha_nacimiento' => $row['fecha_nacimiento'] ?? '',
+        'escuela' => (string) ($row['escuela'] ?? ''),
     ];
 }
 

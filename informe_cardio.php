@@ -33,6 +33,7 @@ include 'menu.php';
 .ergo-tabla .ergo-col-etapa { min-width: 95px; }
 .ergo-tabla .ergo-col-comentario { min-width: 140px; }
 .ergo-tabla .ergo-col-fija { color: var(--muted, #64748b); font-size: .78rem; white-space: nowrap; }
+.eco-calculado { background: var(--surface-muted, #f8fafc); border: 1px solid var(--border); border-radius: 8px; font-weight: 600; min-height: 34px; padding: 7px 10px; }
 .cardio-image-agregar { align-items: center; border: 1px dashed var(--border); border-radius: 12px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin-bottom: 14px; padding: 12px 14px; }
 .cardio-image-editor { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .cardio-image-vacio { color: var(--muted, #64748b); grid-column: 1 / -1; margin: 0; padding: 18px; text-align: center; }
@@ -314,8 +315,10 @@ async function editarCardio(id, codigo) {
             : '<span class="badge badge-muted">Valores automáticos (sin guardar)</span>';
         cardioRestablecer.hidden = !detalle.guardado;
         cardioRecalcular.hidden = !ergometria;
-        cardioGenerar.hidden = !ergometria && !(detalle.plantilla.campos || []).some(campo => campo.rango);
+        const ecocardio = detalle.plantilla.tipo === 'ecocardio';
+        cardioGenerar.hidden = !ergometria && !ecocardio && !(detalle.plantilla.campos || []).some(campo => campo.rango);
         if (ergometria) renderEditorErgo(detalle.resultado);
+        else if (ecocardio) renderEditorEco(detalle.resultado);
         else renderEditorParametros(detalle.resultado);
         cardioConclusion.value = detalle.resultado.conclusion || '';
         modalCardio.showModal();
@@ -351,6 +354,67 @@ function leerParametros() {
     cardioContenido.querySelectorAll('[data-cardio-campo]').forEach(control => { campos[control.dataset.cardioCampo] = control.value; });
     return {campos};
 }
+
+// ---- Ecocardiograma Doppler: campos medidos editables y derivados calculados ----
+function renderEditorEco(resultado) {
+    const estructura = detalleCardioActual.plantilla.estructura;
+    const seccion = (codigo, titulo, ayuda) => `<div class="ergo-seccion"><h3>${titulo}</h3>${ayuda ? `<small>${ayuda}</small>` : ''}
+        <div class="ergo-grilla">${estructura.campos.filter(campo => campo.seccion === codigo).map(campo => `<div class="campo">
+            <label>${Salus.escape(campo.etiqueta)}${campo.unidad ? ` (${Salus.escape(campo.unidad)})` : ''}</label>
+            <input data-eco-campo="${Salus.escape(campo.clave)}" maxlength="300" value="${Salus.escape(resultado.campos[campo.clave] ?? '')}">
+            ${campo.ayuda ? `<small>${Salus.escape(campo.ayuda)}</small>` : ''}
+        </div>`).join('')}</div></div>`;
+    const calculados = estructura.calculados.map(campo => `<div class="campo"><label>${Salus.escape(campo.etiqueta)}</label>
+        <div class="eco-calculado" data-eco-calculado="${Salus.escape(campo.clave)}"></div>
+        ${campo.ayuda ? `<small>${Salus.escape(campo.ayuda)}</small>` : ''}</div>`).join('');
+    cardioContenido.innerHTML = seccion('datos', 'Datos del estudio', 'Nombre, fecha, edad y documento salen del registro del postulante.')
+        + seccion('dimensiones', 'Dimensiones', '')
+        + seccion('doppler', 'Examen Doppler', '')
+        + `<div class="ergo-seccion"><h3>Valores calculados</h3><small>Se calculan solos con las fórmulas del Excel a partir de los valores medidos.</small>
+            <div class="ergo-grilla">${calculados}</div></div>`;
+    actualizarCalculadosEco();
+}
+
+function leerEco() {
+    const campos = {};
+    cardioContenido.querySelectorAll('[data-eco-campo]').forEach(control => { campos[control.dataset.ecoCampo] = control.value; });
+    return {campos};
+}
+
+// Igual que calcularEcocardio() en el servidor (fórmulas de doc/Modelo Ecocardio Dr. Meza.xls).
+function calcularEco(campos) {
+    const n = clave => { const m = String(campos[clave] || '').match(/-?\d+(?:[.,]\d+)?/); return m ? Number(m[0].replace(',', '.')) : null; };
+    const coma = (valor, decimales) => valor.toFixed(decimales).replace('.', ',');
+    const teichholz = mm => { const cm = mm / 10; return cm > 0 ? 7 / (cm + 2.4) * cm ** 3 : 0; };
+    const altura = n('altura'), peso = n('peso'), d = n('vi_diastole'), s = n('vi_sistole');
+    const tiv = n('tabique'), pp = n('pared_posterior'), e = n('onda_e'), a = n('onda_a');
+    const sc = altura && peso ? peso ** 0.425 * altura ** 0.725 * 71.84 / 10000 : 0;
+    const r = {};
+    if (sc) r.superficie = coma(sc, 2);
+    if (d) r.volumen_diastole = Math.round(teichholz(d)) + (sc ? ` · ${Math.round(teichholz(d) / sc)}` : '');
+    if (s) r.volumen_sistole = Math.round(teichholz(s)) + (sc ? ` · ${Math.round(teichholz(s) / sc)}` : '');
+    if (d && s !== null) {
+        r.fraccion_acortamiento = Math.round((d - s) / d * 100) + '%';
+        r.fraccion_eyeccion = Math.round((teichholz(d) - teichholz(s)) / teichholz(d) * 100) + '%';
+    }
+    if (d && pp !== null) r.espesor_relativo = coma(2 * pp / d, 2);
+    if (d && tiv !== null && pp !== null) {
+        const masa = 0.8 * 1.04 * (((d + tiv + pp) / 10) ** 3 - (d / 10) ** 3) + 0.6;
+        r.masa = String(Math.round(masa));
+        if (sc) r.indice_masa = String(Math.round(masa / sc));
+    }
+    if (e !== null && a) r.e_a = coma(e / a, 2);
+    return r;
+}
+
+function actualizarCalculadosEco() {
+    const valores = calcularEco(leerEco().campos);
+    cardioContenido.querySelectorAll('[data-eco-calculado]').forEach(celda => { celda.textContent = valores[celda.dataset.ecoCalculado] || '—'; });
+}
+
+cardioContenido.addEventListener('input', event => {
+    if (event.target.closest('[data-eco-campo]')) actualizarCalculadosEco();
+});
 
 // ---- Ergometría ----
 function inputErgo(atributos, valor, clase = '') {
@@ -439,6 +503,18 @@ function recalcularResumenErgo() {
 }
 
 async function generarValoresCardio() {
+    if (detalleCardioActual.plantilla.tipo === 'ecocardio') {
+        try {
+            const params = new URLSearchParams({q:'generar', estudio:estudioCardioActual, id_postulante:postulanteCardioActual});
+            const {resultado} = await Salus.json('backend/informesCardioDAO.php?' + params);
+            // Se conserva el motivo escrito; el resto se reemplaza por valores nuevos.
+            const actual = leerEco().campos;
+            renderEditorEco({...resultado, campos: {...resultado.campos, motivo: actual.motivo ?? resultado.campos.motivo}});
+        } catch (error) {
+            Salus.toast(error.message, 'error');
+        }
+        return;
+    }
     if (detalleCardioActual.plantilla.tipo !== 'ergometria') {
         generarValoresParametros();
         return;
@@ -457,7 +533,8 @@ async function generarValoresCardio() {
 frmCardio.addEventListener('submit', async event => {
     event.preventDefault();
     if (!postulanteCardioActual || !estudioCardioActual) return;
-    const resultado = detalleCardioActual.plantilla.tipo === 'ergometria' ? leerErgo() : leerParametros();
+    const tipo = detalleCardioActual.plantilla.tipo;
+    const resultado = tipo === 'ergometria' ? leerErgo() : tipo === 'ecocardio' ? leerEco() : leerParametros();
     resultado.conclusion = cardioConclusion.value;
     try {
         await Salus.json('backend/informesCardioDAO.php?q=guardar', {

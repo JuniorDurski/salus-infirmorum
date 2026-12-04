@@ -7,6 +7,7 @@ require_once __DIR__ . '/../backend/informes_cardio_service.php';
 require_once __DIR__ . '/../backend/informes_cardio_imagenes.php';
 require_once __DIR__ . '/membrete_clinica.php';
 require_once __DIR__ . '/informe_ergometria.php';
+require_once __DIR__ . '/informe_ecocardio.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -48,14 +49,23 @@ foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $fila) {
     $imagenesGuardadas[(int) $fila['id_postulante']] = imagenesInformeCardio($fila['imagenes']);
 }
 
-/** Contexto que usan las plantillas para generar valores: id, sexo y edad al registrarse. */
+/** Contexto que usan las plantillas para generar valores: id, sexo, edad al registrarse y escuela. */
 function contextoPacienteCardio(array $paciente): array
 {
-    return ['id' => (int) $paciente['id_paciente'], 'sexo' => $paciente['sexo'], 'edad' => (int) $paciente['edad']];
+    return [
+        'id' => (int) $paciente['id_paciente'],
+        'sexo' => $paciente['sexo'],
+        'edad' => (int) $paciente['edad'],
+        'escuela' => (string) ($paciente['escuela'] ?? ''),
+    ];
 }
 
 if ($plantilla['tipo'] === 'ergometria') {
     imprimirErgometria($plantilla, $pacientes, $guardados, $imagenesGuardadas);
+    exit;
+}
+if ($plantilla['tipo'] === 'ecocardio') {
+    imprimirEcocardio($plantilla, $pacientes, $guardados);
     exit;
 }
 

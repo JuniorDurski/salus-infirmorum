@@ -36,6 +36,10 @@ try {
             buscarPacientes($conexion);
             break;
 
+        case 'rh_codigo':
+            asignarRhCodigo($conexion);
+            break;
+
         default:
             responderPacienteError('Operación no válida.');
     }
@@ -191,6 +195,48 @@ function guardarPaciente(mysqli $conexion): void
     $stmt->execute();
     recalcularOrdenPacientes($conexion);
     echo json_encode(['status' => 'ok', 'id_paciente' => $idGuardado]);
+}
+
+/**
+ * «Asignar Rh y Cod» desde Acciones: guarda el grupo sanguíneo en pacientes y el
+ * código en el registro de postulantes elegido (vacío = vuelve al generado NNN-ID).
+ */
+function asignarRhCodigo(mysqli $conexion): void
+{
+    $idRegistro = (int) ($_POST['id_arreador_postulante'] ?? 0);
+    $codigo = valorNullable($_POST['codigo'] ?? null);
+    $grupo = valorNullable($_POST['grupo_sanguineo'] ?? null);
+    $grupos = ['A Rh Positivo', 'A Rh Negativo', 'B Rh Positivo', 'B Rh Negativo',
+        'AB Rh Positivo', 'AB Rh Negativo', 'O Rh Positivo', 'O Rh Negativo'];
+
+    if ($codigo !== null && mb_strlen($codigo, 'UTF-8') > 20) {
+        responderPacienteError('El código admite hasta 20 caracteres.');
+    }
+    if ($grupo !== null && !in_array($grupo, $grupos, true)) {
+        responderPacienteError('Grupo sanguíneo no válido.');
+    }
+
+    $stmt = $conexion->prepare(
+        'SELECT id_paciente FROM postulantes_arreador_postulante
+         WHERE id_arreador_postulante = ? AND activo = 1'
+    );
+    $stmt->bind_param('i', $idRegistro);
+    $stmt->execute();
+    $idPaciente = (int) ($stmt->get_result()->fetch_assoc()['id_paciente'] ?? 0);
+    if ($idPaciente <= 0) {
+        responderPacienteError('El registro del postulante no existe o está desactivado.');
+    }
+
+    $conexion->begin_transaction();
+    $stmt = $conexion->prepare('UPDATE postulantes_arreador_postulante SET codigo = ? WHERE id_arreador_postulante = ?');
+    $stmt->bind_param('si', $codigo, $idRegistro);
+    $stmt->execute();
+    $stmt = $conexion->prepare('UPDATE pacientes SET grupo_sanguineo = ? WHERE id_paciente = ?');
+    $stmt->bind_param('si', $grupo, $idPaciente);
+    $stmt->execute();
+    $conexion->commit();
+
+    echo json_encode(['status' => 'ok', 'id_paciente' => $idPaciente], JSON_UNESCAPED_UNICODE);
 }
 
 function cambiarEstadoPaciente(mysqli $conexion, bool $activar): void
