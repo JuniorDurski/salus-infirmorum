@@ -70,7 +70,7 @@ function htmlEcocardio(array $plantilla, array $paciente, array $resultado): str
         . celdaEcocardio('Fecha:', $negrita . ' width:22mm;') . celdaEcocardio(ecoHtml($paciente['fecha']), $negrita) . '</tr>'
         . '<tr>' . celdaEcocardio('Motivo del estudio:', 'font-size:10pt; vertical-align:top;') . celdaEcocardio(ecoHtml($c['motivo']), 'font-size:10pt; vertical-align:top;')
             . celdaEcocardio('Código:', $negrita . ' font-size:10pt; vertical-align:top;') . celdaEcocardio(ecoHtml($paciente['codigo_paciente'] ?? ''), $negrita . ' font-size:10pt; vertical-align:top;') . '</tr>'
-        . '<tr>' . celdaEcocardio('Edad', 'font-size:10pt;') . celdaEcocardio(ecoHtml($paciente['edad']), 'font-size:10pt;', 3) . '</tr>'
+        . '<tr>' . celdaEcocardio('Edad:', 'font-size:10pt;') . celdaEcocardio(ecoHtml($paciente['edad']), 'font-size:10pt;', 3) . '</tr>'
         . '<tr>' . celdaEcocardio('C. I. nº:', 'font-size:10pt;') . celdaEcocardio(ecoHtml($ci), $negrita . ' font-size:10pt;', 3) . '</tr>'
         . '</table>';
 
