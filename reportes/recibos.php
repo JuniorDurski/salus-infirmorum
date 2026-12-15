@@ -78,9 +78,10 @@ try {
         $idRecibo = (int) $recibo['id_recibo'];
         $actualizar->bind_param('isii', $idDescripcion, $recibo['descripcion'], $actor, $idRecibo);
         $actualizar->execute();
+        $recibo['impresiones'] = (int) $recibo['impresiones'] + 1;
     }
     unset($recibo);
-    $fechaImpresion = (string) $conexion->query("SELECT DATE_FORMAT(NOW(), '%d/%m/%Y %H:%i') AS ahora")->fetch_assoc()['ahora'];
+    $fechaImpresion = (string) $conexion->query("SELECT DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s') AS ahora")->fetch_assoc()['ahora'];
     $conexion->commit();
 } catch (Throwable $e) {
     $conexion->rollback();
@@ -88,7 +89,7 @@ try {
     exit('No fue posible preparar los recibos: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8'));
 }
 
-$mpdf = pdfRecibos($recibos, $fechaImpresion);
+$mpdf = pdfRecibos($recibos, $fechaImpresion, (int) $actor);
 $nombreArchivo = count($recibos) === 1
     ? 'Recibo_' . numeroRecibo($recibos[0]['numero']) . '.pdf'
     : 'Recibos_postulantes.pdf';

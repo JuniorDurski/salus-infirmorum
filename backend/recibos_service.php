@@ -244,11 +244,13 @@ function recibosCargar(mysqli $db, array $idsRecibo): array
     }
     $marcas = implode(',', array_fill(0, count($ids), '?'));
     $stmt = $db->prepare(
-        "SELECT id_recibo, numero, id_arreador_postulante, id_descripcion, descripcion,
-                fecha_cobro, emitido_en, impreso_en, impresiones
-         FROM postulantes_recibo
-         WHERE id_recibo IN ({$marcas})
-         ORDER BY numero"
+        "SELECT r.id_recibo, r.numero, r.id_arreador_postulante, r.id_descripcion, r.descripcion,
+                r.fecha_cobro, r.emitido_en, r.emitido_por, r.impreso_en, r.impresiones,
+                u.nombre AS emisor
+         FROM postulantes_recibo r
+         LEFT JOIN usuarios u ON u.id_usuario = r.emitido_por
+         WHERE r.id_recibo IN ({$marcas})
+         ORDER BY r.numero"
     );
     $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
     $stmt->execute();
@@ -434,4 +436,55 @@ function recibosGuaranies($monto): string
 function recibosIdsValidos(array $ids): array
 {
     return array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
+}
+
+/*
+ * Código de control impreso al pie de cada recibo. Codifica en base 36 el
+ * número, los ids del recibo, de la inscripción, de quien lo emitió y de quien
+ * lo imprime, las fechas de emisión e impresión (minutos desde 2020), la
+ * cantidad de impresiones, el importe, el saldo y la cédula, más un dígito verificador. No es legible a simple
+ * vista; recibosDecodificarControl() lo traduce y detecta alteraciones.
+ */
+const RECIBOS_CONTROL_CAMPOS = ['numero', 'id_recibo', 'id_asignacion', 'emitido_por', 'impreso_por', 'emitido_en', 'impreso_en', 'impresiones', 'monto', 'saldo', 'documento'];
+const RECIBOS_CONTROL_EPOCA = 1577836800; // 2020-01-01 00:00 UTC
+
+function recibosCodigoControl(array $datos): string
+{
+    $partes = [];
+    foreach (RECIBOS_CONTROL_CAMPOS as $campo) {
+        $valor = $datos[$campo] ?? 0;
+        if ($campo === 'emitido_en' || $campo === 'impreso_en') {
+            $tiempo = is_numeric($valor) ? (int) $valor : (int) strtotime((string) $valor . ' UTC');
+            $valor = max(0, intdiv($tiempo - RECIBOS_CONTROL_EPOCA, 60));
+        }
+        $partes[] = strtoupper(base_convert((string) max(0, (int) $valor), 10, 36));
+    }
+    $cuerpo = implode('.', $partes);
+    return 'SI' . $cuerpo . '-' . recibosVerificadorControl($cuerpo);
+}
+
+/** Traduce un código de control; devuelve null si está mal formado o alterado. */
+function recibosDecodificarControl(string $codigo): ?array
+{
+    if (preg_match('/^SI([0-9A-Z.]+)-([0-9A-Z]{2})$/', strtoupper(trim($codigo)), $m) !== 1
+        || recibosVerificadorControl($m[1]) !== $m[2]) {
+        return null;
+    }
+    $partes = explode('.', $m[1]);
+    if (count($partes) !== count(RECIBOS_CONTROL_CAMPOS)) {
+        return null;
+    }
+    $datos = [];
+    foreach (RECIBOS_CONTROL_CAMPOS as $i => $campo) {
+        $valor = (int) base_convert($partes[$i], 36, 10);
+        $datos[$campo] = ($campo === 'emitido_en' || $campo === 'impreso_en')
+            ? gmdate('Y-m-d H:i', RECIBOS_CONTROL_EPOCA + $valor * 60)
+            : $valor;
+    }
+    return $datos;
+}
+
+function recibosVerificadorControl(string $cuerpo): string
+{
+    return str_pad(strtoupper(base_convert((string) (crc32('salus-recibo|' . $cuerpo) % 1296), 10, 36)), 2, '0', STR_PAD_LEFT);
 }

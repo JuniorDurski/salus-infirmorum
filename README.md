@@ -90,6 +90,10 @@ texto resuelto se guarda en el recibo al imprimirlo.
 El PDF (`reportes/recibos.php`) usa hoja oficio con 4 recibos por página y línea
 de corte, para uno, varios o todos los postulantes filtrados. Cada recibo
 distingue la fecha de impresión, la fecha del estudio médico y la fecha de pago.
+Al pie lleva "Firma autorizada - {usuario que lo emitió} - {id de quien imprime}"
+y un código de control (`recibosCodigoControl` / `recibosDecodificarControl` en
+`backend/recibos_service.php`) con ids, fechas, importes y un verificador que
+detecta si el código fue alterado.
 Registrar cobros requiere el permiso `pacientes.editar`; imprimir, el permiso
 `reportes.recibos.imprimir`.
 

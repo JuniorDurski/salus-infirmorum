@@ -16,8 +16,11 @@ const RECIBOS_ANCHO = 197.9;
 const RECIBOS_ALTO = 80;
 const RECIBOS_SEPARACION = 6.8;
 
-/** Arma el PDF: cuatro recibos por hoja, en el orden recibido. */
-function pdfRecibos(array $recibos, string $fechaImpresion): \Mpdf\Mpdf
+/**
+ * Arma el PDF: cuatro recibos por hoja, en el orden recibido. $fechaImpresion
+ * va en formato Y-m-d H:i:s; $idImpresor es el usuario que imprime.
+ */
+function pdfRecibos(array $recibos, string $fechaImpresion, int $idImpresor = 0): \Mpdf\Mpdf
 {
     $mpdf = new \Mpdf\Mpdf(configurarFuentesInforme([
         'mode' => 'utf-8',
@@ -50,7 +53,7 @@ function pdfRecibos(array $recibos, string $fechaImpresion): \Mpdf\Mpdf
             }
             $html .= '<div class="recibo-caja" style="top:' . $arriba . 'mm; overflow:'
                 . (reciboNecesitaAjuste($recibo) ? 'auto' : 'hidden') . ';">'
-                . reciboHtml($recibo, $fechaImpresion) . '</div>';
+                . reciboHtml($recibo, $fechaImpresion, $idImpresor) . '</div>';
         }
         $mpdf->WriteHTML($html, \Mpdf\HTMLParserMode::HTML_BODY);
     }
@@ -76,84 +79,88 @@ function reciboNecesitaAjuste(array $recibo): bool
     return $renglones > 2;
 }
 
+
 function estilosRecibos(): string
 {
-    // Azul del logo de la clínica.
+    // Todo en negro y sin rellenos: el recibo se imprime en blanco y negro.
     return '
-        body { color: #1d2733; font-family: calibri, winarial, freesans, sans-serif; font-size: 9pt; }
-        .recibo-caja { border: 0.35mm solid #0b3d91; height: ' . RECIBOS_ALTO . 'mm; left: ' . RECIBOS_MARGEN_IZQUIERDO . 'mm; overflow: hidden; position: absolute; width: ' . RECIBOS_ANCHO . 'mm; }
+        body { color: #000000; font-family: calibri, winarial, freesans, sans-serif; font-size: 9pt; }
+        .recibo-caja { border: 0.3mm solid #000000; height: ' . RECIBOS_ALTO . 'mm; left: ' . RECIBOS_MARGEN_IZQUIERDO . 'mm; overflow: hidden; position: absolute; width: ' . RECIBOS_ANCHO . 'mm; }
         table.recibo { border-collapse: collapse; width: 100%; }
         table.recibo td { vertical-align: top; }
-        td.cab-logo { border-bottom: 0.35mm solid #0b3d91; padding: 1.8mm 1mm 1.4mm 3mm; text-align: center; vertical-align: middle; width: 30mm; }
-        td.cab-clinica { border-bottom: 0.35mm solid #0b3d91; padding: 1.8mm 2mm 1.4mm 1.5mm; vertical-align: middle; }
-        td.cab-numero { background-color: #0b3d91; border-bottom: 0.35mm solid #0b3d91; color: #ffffff; padding: 1.6mm 3mm; text-align: center; vertical-align: middle; width: 50mm; }
-        .clinica { color: #0b3d91; font-family: timesnewroman, freeserif, serif; font-size: 15.5pt; font-weight: bold; letter-spacing: 0.3pt; }
-        .clinica-sub { color: #0b3d91; font-size: 8pt; font-weight: bold; letter-spacing: 0.8pt; }
-        .clinica-dato { color: #3c4a59; font-size: 8pt; }
-        .titulo-recibo { font-size: 14pt; font-weight: bold; letter-spacing: 2.5pt; }
-        .numero-recibo { font-size: 16pt; font-weight: bold; padding: 0.3mm 0; }
-        .fecha-impresion { font-size: 7.8pt; }
-        td.cuerpo { padding: 1.8mm 4mm 1mm; }
+        td.cab-logo { border-bottom: 0.3mm solid #000000; padding: 1.4mm 1mm 1.2mm 3mm; text-align: center; vertical-align: middle; width: 31mm; }
+        td.cab-clinica { border-bottom: 0.3mm solid #000000; padding: 1.8mm 2mm 1.4mm 1.5mm; vertical-align: middle; }
+        td.cab-numero { border-bottom: 0.3mm solid #000000; padding: 2mm 3.5mm 1.6mm 0; text-align: center; vertical-align: middle; width: 52mm; }
+        table.caja-numero { border: 0.45mm solid #000000; border-collapse: collapse; width: 100%; }
+        table.caja-numero td { padding: 0.6mm 2mm; text-align: center; }
+        td.caja-titulo { font-size: 11.5pt; font-weight: bold; letter-spacing: 3pt; }
+        .numero-recibo { font-size: 15pt; font-weight: bold; }
+        table.caja-numero td.fecha-impresion { font-size: 7.4pt; padding: 0.5mm 1mm; }
+        .clinica { font-family: timesnewroman, freeserif, serif; font-size: 15.5pt; font-weight: bold; letter-spacing: 0.3pt; }
+        .clinica-sub { font-size: 8pt; font-weight: bold; letter-spacing: 0.8pt; }
+        .clinica-dato { font-size: 7.8pt; line-height: 1.15; }
+        td.cuerpo { padding: 1.2mm 4mm 0.8mm; }
         table.campos { border-collapse: collapse; width: 100%; }
         table.campos td { padding: 1mm 0 0.6mm; vertical-align: bottom; }
-        td.etiqueta { color: #51606f; font-size: 8.6pt; white-space: nowrap; width: 30mm; }
-        td.etiqueta-der { color: #51606f; font-size: 8.6pt; padding-left: 4mm; text-align: right; white-space: nowrap; }
-        td.valor { border-bottom: 0.2mm dotted #9aa7b5; font-size: 10.4pt; font-weight: bold; }
-        td.valor-der { border-bottom: 0.2mm dotted #9aa7b5; font-size: 10.4pt; font-weight: bold; text-align: center; width: 30mm; }
-        td.importes { padding: 0.6mm 4mm 1.6mm; }
+        td.etiqueta { font-size: 8.6pt; white-space: nowrap; width: 37mm; }
+        td.etiqueta-der { font-size: 8.6pt; padding-left: 4mm; text-align: right; white-space: nowrap; }
+        td.valor { border-bottom: 0.15mm dotted #000000; font-size: 10.4pt; font-weight: bold; }
+        td.valor-der { border-bottom: 0.15mm dotted #000000; font-size: 10.4pt; font-weight: bold; text-align: center; width: 30mm; }
+        td.importes { padding: 0.6mm 4mm 0.6mm; }
         table.montos { border-collapse: collapse; width: 100%; }
-        table.montos td { border: 0.25mm solid #c9d3e3; padding: 1.4mm 2mm; text-align: center; vertical-align: middle; width: 25%; }
-        .monto-etiqueta { color: #51606f; font-size: 7.2pt; font-weight: bold; letter-spacing: 0.4pt; }
+        table.montos td { border: 0.2mm solid #000000; padding: 1.2mm 2mm; text-align: center; vertical-align: middle; width: 25%; }
+        table.montos td.monto-actual { border: 0.5mm solid #000000; }
+        .monto-etiqueta { font-size: 7pt; letter-spacing: 0.5pt; }
         .monto-valor { font-size: 11.5pt; font-weight: bold; }
-        td.monto-actual { background-color: #eaf0fb; color: #0b3d91; }
-        td.saldo-pendiente { background-color: #fdecea; color: #b42318; }
-        td.saldo-cancelado { background-color: #e7f5ec; color: #1a7f37; }
-        td.pie { padding: 0 4mm 1.8mm; }
+        td.pie { padding: 0 4mm 0.6mm; }
         table.pie-tabla { border-collapse: collapse; width: 100%; }
         table.pie-tabla td { vertical-align: bottom; }
-        .pie-dato { color: #3c4a59; font-size: 7.8pt; line-height: 1.35; }
-        .pie-dato b { color: #1d2733; }
-        td.firma { padding-left: 8mm; width: 62mm; }
+        .pie-dato { font-size: 7.8pt; line-height: 1.35; }
+        td.firma { padding-left: 6mm; text-align: center; width: 60mm; }
         table.firma-tabla { border-collapse: collapse; width: 100%; }
-        td.firma-espacio { height: 8mm; }
-        td.firma-linea { border-top: 0.25mm solid #1d2733; color: #51606f; font-size: 7.6pt; padding-top: 0.8mm; text-align: center; }
-        .corte { border-top: 0.25mm dashed #8a96a3; height: 0.1mm; left: 3mm; position: absolute; width: 209.9mm; }
+        td.firma-espacio { height: 6.5mm; }
+        td.control { font-family: dejavusansmono, freemono, monospace; font-size: 5.8pt; letter-spacing: 0.6pt; padding: 0 4mm 0.8mm; text-align: center; }
+        td.firma-linea { border-top: 0.2mm solid #000000; font-size: 7.2pt; line-height: 1.2; padding-top: 0.4mm; text-align: center; }
+        .corte { border-top: 0.2mm dashed #000000; height: 0.1mm; left: 3mm; position: absolute; width: 209.9mm; }
     ';
 }
 
-function reciboHtml(array $recibo, string $fechaImpresion): string
+function reciboHtml(array $recibo, string $fechaImpresion, int $idImpresor): string
 {
     $registro = $recibo['registro'];
-    $logo = h(str_replace('\\', '/', dirname(__DIR__) . '/images/img_logo.png'));
+    $imagenes = str_replace('\\', '/', dirname(__DIR__) . '/images/');
     $monto = (float) $recibo['monto'];
     $saldo = (float) $recibo['saldo'];
     $total = (float) ($registro['total'] ?? 0);
 
     $celdaSaldo = $saldo > 0
-        ? '<td class="saldo-pendiente"><div class="monto-etiqueta">SALDO PENDIENTE</div><div class="monto-valor">Gs. ' . recibosGuaranies($saldo) . '</div></td>'
-        : '<td class="saldo-cancelado"><div class="monto-etiqueta">SALDO</div><div class="monto-valor">CANCELADO</div></td>';
+        ? '<td><div class="monto-etiqueta">SALDO PENDIENTE</div><div class="monto-valor">Gs. ' . recibosGuaranies($saldo) . '</div></td>'
+        : '<td><div class="monto-etiqueta">SALDO</div><div class="monto-valor">CANCELADO</div></td>';
     $lineasPie = reciboLineasPie($recibo);
 
     return '<table class="recibo">'
         . '<tr>'
-        . '<td class="cab-logo"><img src="' . $logo . '" style="height:17mm; width:21.2mm;"></td>'
+        . '<td class="cab-logo"><img src="' . h($imagenes . 'img_logo_negro.png') . '" style="height:20.5mm; width:25.6mm;"></td>'
         . '<td class="cab-clinica">'
         . '<div class="clinica">CLÍNICA MÉDICA FLORENTÍN</div>'
         . '<div class="clinica-sub">CENTRO DE ANÁLISIS CLÍNICOS</div>'
-        . '<div class="clinica-dato">Villa Elisa: Calle 7 y Von Polesky · Guajayvi: Barrio Centro Santa Rosa</div>'
+        . '<div class="clinica-dato">Villa Elisa: Calle 7 y Von Polesky</div>'
+        . '<div class="clinica-dato">Guajayvi: Barrio Centro Santa Rosa</div>'
         . '<div class="clinica-dato">Celular: +595 987 67 88 88</div>'
         . '</td>'
         . '<td class="cab-numero">'
-        . '<div class="titulo-recibo">RECIBO</div>'
-        . '<div class="numero-recibo">Nº ' . numeroRecibo($recibo['numero']) . '</div>'
-        . '<div class="fecha-impresion">Fecha de impresión: ' . h($fechaImpresion) . '</div>'
+        . '<table class="caja-numero">'
+        . '<tr><td class="caja-titulo">RECIBO</td></tr>'
+        . '<tr><td class="numero-recibo">Nº ' . numeroRecibo($recibo['numero']) . '</td></tr>'
+        . '<tr><td class="fecha-impresion">Fecha de impresión: ' . fechaHoraRecibo($fechaImpresion) . '</td></tr>'
+        . '</table>'
         . '</td>'
         . '</tr>'
         . '<tr><td colspan="3" class="cuerpo"><table class="campos">'
         . '<tr><td class="etiqueta">Recibí de:</td><td class="valor">' . h($registro['nombre'] ?? '') . '</td>'
         . '<td class="etiqueta-der">C.I. Nº:</td><td class="valor-der">' . h(cedulaRecibo((string) ($registro['documento'] ?? ''))) . '</td></tr>'
-        . '<tr><td class="etiqueta">Código postulante:</td><td class="valor">' . h($registro['codigo_informe'] ?? '') . '</td>'
-        . '<td class="etiqueta-der">Fecha del estudio médico:</td><td class="valor-der">' . fechaRecibo($registro['fecha_estudio'] ?? '') . '</td></tr>'
+        . '<tr><td class="etiqueta">Fecha del estudio médico:</td><td class="valor">' . fechaRecibo($registro['fecha_estudio'] ?? '') . '</td>'
+        . '<td class="etiqueta-der">Fecha de pago:</td><td class="valor-der">' . fechaRecibo($recibo['fecha_pago']) . '</td></tr>'
         . '<tr><td class="etiqueta">La suma de:</td><td class="valor" colspan="3">GUARANÍES ' . h(recibosNumeroEnLetras((int) round($monto))) . '</td></tr>'
         . '<tr><td class="etiqueta">En concepto de:</td><td class="valor" colspan="3">' . h($recibo['descripcion']) . '</td></tr>'
         . '</table></td></tr>'
@@ -165,12 +172,26 @@ function reciboHtml(array $recibo, string $fechaImpresion): string
         . '</tr></table></td></tr>'
         . '<tr><td colspan="3" class="pie"><table class="pie-tabla"><tr>'
         . '<td><div class="pie-dato">' . implode('<br>', $lineasPie) . '</div></td>'
-        . '<td class="firma"><table class="firma-tabla"><tr><td class="firma-espacio"></td></tr><tr><td class="firma-linea">Firma y aclaración</td></tr></table></td>'
+        . '<td class="firma"><table class="firma-tabla"><tr><td class="firma-espacio"></td></tr><tr><td class="firma-linea">'
+        . 'Firma autorizada<br>' . h(trim((string) ($recibo['emisor'] ?? '')) !== '' ? $recibo['emisor'] : 'SISTEMA') . ' - ' . $idImpresor . '</td></tr></table></td>'
         . '</tr></table></td></tr>'
+        . '<tr><td colspan="3" class="control">' . h(recibosCodigoControl([
+            'numero' => $recibo['numero'],
+            'id_recibo' => $recibo['id_recibo'],
+            'id_asignacion' => $recibo['id_arreador_postulante'] ?? 0,
+            'emitido_por' => $recibo['emitido_por'] ?? 0,
+            'impreso_por' => $idImpresor,
+            'emitido_en' => $recibo['emitido_en'] ?? $fechaImpresion,
+            'impreso_en' => $fechaImpresion,
+            'impresiones' => $recibo['impresiones'] ?? 1,
+            'monto' => $monto,
+            'saldo' => $saldo,
+            'documento' => preg_replace('/\D/', '', (string) ($registro['documento'] ?? '')),
+        ])) . '</td></tr>'
         . '</table>';
 }
 
-/** Renglones del pie: forma y fecha de pago, historial (si pagó en varias veces) y observaciones. */
+/** Renglones del pie: forma de pago, historial (si pagó en varias veces) y observaciones. */
 function reciboLineasPie(array $recibo): array
 {
     $metodos = implode(' · ', array_map(
@@ -178,8 +199,7 @@ function reciboLineasPie(array $recibo): array
         $recibo['metodos']
     ));
     $lineas = [
-        '<b>Forma de pago:</b> ' . ($metodos !== '' ? $metodos : '—')
-        . ' &nbsp;·&nbsp; <b>Fecha de pago:</b> ' . fechaRecibo($recibo['fecha_pago']),
+        '<b>Forma de pago:</b> ' . ($metodos !== '' ? $metodos : '—'),
     ];
     // Historial del registro cuando pagó en más de una vez (los últimos cuatro).
     if (count($recibo['historial']) > 1) {
@@ -203,6 +223,13 @@ function reciboLineasPie(array $recibo): array
 function numeroRecibo($numero): string
 {
     return str_pad((string) (int) $numero, 6, '0', STR_PAD_LEFT);
+}
+
+/** 'Y-m-d H:i:s' → 'dd/mm/aaaa HH:ii'. */
+function fechaHoraRecibo(string $valor): string
+{
+    $hora = substr(trim($valor), 11, 5);
+    return fechaRecibo($valor) . ($hora !== '' ? ' ' . h($hora) : '');
 }
 
 function fechaRecibo($valor): string
