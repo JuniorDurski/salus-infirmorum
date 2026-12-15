@@ -48,6 +48,9 @@ try {
         case 'editar_pago':
             editarPago($conexion);
             break;
+        case 'reasignar_registro':
+            reasignarRegistro($conexion, $identidadFinanzas);
+            break;
         case 'desactivar_registro':
             desactivarRegistro($conexion);
             break;
@@ -722,6 +725,125 @@ function editarPago(mysqli $db): void
         'id_arreador_postulante' => $idAsignacion,
         'saldo' => number_format($saldoCentavos / 100, 2, '.', ''),
     ]);
+}
+
+/**
+ * Cambia la fecha del estudio (pasada o futura) y/o el convenio (escuela y
+ * arreador) de un registro activo, en una sola operación. Conserva la hora del
+ * registro, recalcula el saldo guardado en cada pago con la tarifa nueva, deja
+ * constancia del cambio en las observaciones y renumera el orden por convenio y día.
+ */
+function reasignarRegistro(mysqli $db, array $identidad): void
+{
+    $id = enteroPositivo($_POST['id_arreador_postulante'] ?? 0, 'Registro no válido.');
+    $idConvenio = enteroPositivo($_POST['id_arreador_escuela'] ?? 0, 'Seleccione escuela y arreador.');
+    $fechaRecibida = trim((string) ($_POST['fecha'] ?? ''));
+    $motivo = textoNullable(mb_substr((string) ($_POST['motivo'] ?? ''), 0, 500, 'UTF-8'));
+    $fecha = DateTimeImmutable::createFromFormat('!Y-m-d', $fechaRecibida);
+    if ($fecha === false || $fecha->format('Y-m-d') !== $fechaRecibida
+        || $fechaRecibida < '2000-01-01' || $fechaRecibida > '2200-12-31') {
+        errorFinanzas('La fecha del estudio no es válida.');
+    }
+    $anio = anioActualDb($db);
+
+    $db->begin_transaction();
+    try {
+        $stmt = $db->prepare(
+            'SELECT ap.id_arreador_postulante, ap.id_arreador_escuela, ap.derivado_en,
+                    DATE_FORMAT(ap.derivado_en, \'%Y-%m-%d\') AS fecha_actual, p.es_femenino,
+                    a.nombre AS arreador, e.nombre AS escuela
+             FROM postulantes_arreador_postulante ap
+             INNER JOIN pacientes p ON p.id_paciente = ap.id_paciente
+             INNER JOIN postulantes_arreador_escuela ae ON ae.id_arreador_escuela = ap.id_arreador_escuela
+             INNER JOIN postulantes_arreadores a ON a.id_arreador = ae.id_arreador
+             INNER JOIN escuelas e ON e.id_escuela = ae.id_escuela
+             WHERE ap.id_arreador_postulante = ? AND ap.activo = 1 AND p.activo = 1
+             FOR UPDATE'
+        );
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $registro = $stmt->get_result()->fetch_assoc();
+        if ($registro === null) {
+            errorFinanzas('No se encontró el registro activo del postulante.');
+        }
+        $mismoConvenio = (int) $registro['id_arreador_escuela'] === $idConvenio;
+
+        // El convenio nuevo debe ser del año actual y estar activo (el actual se acepta tal cual).
+        $stmt = $db->prepare(
+            'SELECT ae.id_arreador_escuela, ae.anio, ae.activo AND a.activo AND e.activo AS disponible,
+                    ae.monto_total_hombre, ae.monto_total_mujer, a.nombre AS arreador, e.nombre AS escuela
+             FROM postulantes_arreador_escuela ae
+             INNER JOIN postulantes_arreadores a ON a.id_arreador = ae.id_arreador
+             INNER JOIN escuelas e ON e.id_escuela = ae.id_escuela
+             WHERE ae.id_arreador_escuela = ?
+             FOR UPDATE'
+        );
+        $stmt->bind_param('i', $idConvenio);
+        $stmt->execute();
+        $convenio = $stmt->get_result()->fetch_assoc();
+        if ($convenio === null || (!$mismoConvenio && ((int) $convenio['anio'] !== $anio || (int) $convenio['disponible'] !== 1))) {
+            errorFinanzas('No hay un convenio activo del año actual para esa escuela y arreador.');
+        }
+        if ($mismoConvenio && $fechaRecibida === $registro['fecha_actual']) {
+            errorFinanzas('No hay cambios para guardar.');
+        }
+
+        // Saldo de cada pago con la tarifa del convenio nuevo.
+        $tarifa = (int) $registro['es_femenino'] === 1 ? $convenio['monto_total_mujer'] : $convenio['monto_total_hombre'];
+        $stmt = $db->prepare(
+            'SELECT id_pago, monto FROM postulantes_pago
+             WHERE id_arreador_postulante = ? ORDER BY fecha, id_pago FOR UPDATE'
+        );
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $saldoCentavos = montoCentavos($tarifa);
+        $saldos = [];
+        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $pago) {
+            $saldoCentavos -= montoCentavos($pago['monto']);
+            $saldos[(int) $pago['id_pago']] = number_format($saldoCentavos / 100, 2, '.', '');
+        }
+        if ($saldoCentavos < 0) {
+            errorFinanzas('Lo ya pagado supera la tarifa del convenio elegido (Gs. '
+                . number_format((float) $tarifa, 0, ',', '.') . '). Corrija los pagos antes de cambiarlo.');
+        }
+
+        $cambios = [];
+        if ($fechaRecibida !== $registro['fecha_actual']) {
+            $cambios[] = 'fecha del estudio ' . $fecha->format('d/m/Y') . ' (antes '
+                . DateTimeImmutable::createFromFormat('!Y-m-d', $registro['fecha_actual'])->format('d/m/Y') . ')';
+        }
+        if (!$mismoConvenio) {
+            $cambios[] = 'convenio ' . $convenio['escuela'] . ' - ' . $convenio['arreador']
+                . ' (antes ' . $registro['escuela'] . ' - ' . $registro['arreador'] . ')';
+        }
+        $texto = 'Cambio de ' . implode(' y ', $cambios) . '.' . ($motivo !== null ? ' Motivo: ' . $motivo : '');
+        $comentario = json_encode(comentarioObservacion($texto, $identidad), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        // Se conserva la hora del registro para no alterar el orden dentro del día.
+        $stmt = $db->prepare(
+            'UPDATE postulantes_arreador_postulante
+             SET id_arreador_escuela = ?,
+                 derivado_en = CONCAT(?, \' \', DATE_FORMAT(derivado_en, \'%H:%i:%s\')),
+                 observacion = JSON_ARRAY_APPEND(COALESCE(observacion, JSON_ARRAY()), \'$\', JSON_EXTRACT(?, \'$\'))
+             WHERE id_arreador_postulante = ?'
+        );
+        $stmt->bind_param('issi', $idConvenio, $fechaRecibida, $comentario, $id);
+        $stmt->execute();
+
+        $stmt = $db->prepare('UPDATE postulantes_pago SET saldo = ? WHERE id_pago = ?');
+        foreach ($saldos as $idPago => $saldo) {
+            $stmt->bind_param('si', $saldo, $idPago);
+            $stmt->execute();
+        }
+
+        require_once __DIR__ . '/codigos_pacientes.php';
+        recalcularOrdenPacientes($db);
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollback();
+        throw $e;
+    }
+    responderJson(['status' => 'ok', 'mensaje' => 'Registro actualizado: ' . implode(' y ', $cambios) . '.']);
 }
 
 /**

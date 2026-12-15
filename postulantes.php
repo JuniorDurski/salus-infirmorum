@@ -119,6 +119,24 @@ include 'menu.php';
         <div class="modal-footer" style="gap:10px"><button class="btn-secondary" type="button" onclick="modalRhCodigo.close()">Cancelar</button><button type="submit" id="btnGuardarRhCodigo">Guardar</button></div>
     </form>
 </dialog>
+
+<dialog class="modal" id="modalReasignar">
+    <form id="formReasignar" class="modal-form" autocomplete="off">
+        <div class="modal-header"><div><span class="eyebrow">Cambiar fecha, convenio o arreador</span><h2 id="tituloReasignar">Postulante</h2></div><button class="icon-button" type="button" onclick="modalReasignar.close()" aria-label="Cerrar">×</button></div>
+        <div class="modal-body">
+            <p class="help-text" id="actualReasignar"></p>
+            <div class="campo"><label for="reasignarFecha">Fecha del estudio médico *</label><input type="date" id="reasignarFecha" min="2000-01-01" max="2200-12-31" required><small>Puede ser una fecha pasada o futura.</small></div>
+            <div class="field-grid">
+                <div class="campo"><label for="reasignarEscuela">Escuela (convenio) *</label><select id="reasignarEscuela" required></select></div>
+                <div class="campo"><label for="reasignarArreador">Arreador *</label><select id="reasignarArreador" required></select></div>
+            </div>
+            <div class="campo"><label for="reasignarMotivo">Motivo</label><input id="reasignarMotivo" maxlength="500" placeholder="Opcional: queda en las observaciones"></div>
+            <div id="resumenReasignar" class="help-text" role="status"></div>
+            <div id="mensajeReasignar" class="mensaje" role="alert"></div>
+        </div>
+        <div class="modal-footer" style="gap:10px"><button class="btn-secondary" type="button" onclick="modalReasignar.close()">Cancelar</button><button type="submit" id="btnGuardarReasignar">Guardar cambios</button></div>
+    </form>
+</dialog>
 <?php endif; ?>
 
 <dialog class="modal modal-wide payment-modal" id="modalPagos">
@@ -296,6 +314,7 @@ function abrirMenuAcciones(event,idPaciente,idAsignacion,conSaldo){
         puedeEditarPacientes||idAsignacion?['Gestion de Pagos',()=>abrirPagos(idPaciente),'']:null,
         idAsignacion?['Observaciones',()=>abrirObservacionesRegistro(idAsignacion),'']:null,
         puedeEditarPacientes&&idAsignacion?['Asignar Rh y Cod',()=>abrirRhCodigo(idAsignacion),'']:null,
+        puedeEditarPacientes&&idAsignacion?['Cambiar fecha / convenio',()=>abrirReasignar(idAsignacion),'']:null,
         puedeEditarPacientes?['Editar Postulante',()=>editar(idPaciente),'']:null,
         puedeEditarPacientes?['Desactivar',()=>idAsignacion?desactivarRegistro(idAsignacion):eliminar(idPaciente),'peligro']:null
     ].filter(Boolean);
@@ -346,6 +365,73 @@ if(puedeEditarPacientes)formRhCodigo.addEventListener('submit',async event=>{
     }catch(error){mensajeRhCodigo.textContent=error.message;}
     finally{btnGuardarRhCodigo.disabled=false;}
 });
+
+/* ---------- Cambiar fecha del estudio, convenio y/o arreador del registro ---------- */
+let reasignacion=null; // {a, p}
+function conveniosReasignables(a){
+    // Convenios activos del año, más el que el registro ya tiene aunque esté inactivo.
+    return (finanzas.convenios||[]).filter(c=>Number(c.activo)||Number(c.id_arreador_escuela)===Number(a.id_arreador_escuela));
+}
+function abrirReasignar(idAsignacion){
+    const a=(finanzas.asignaciones||[]).find(x=>Number(x.id_arreador_postulante)===Number(idAsignacion));
+    const p=a&&pacientes.find(x=>Number(x.id_paciente)===Number(a.id_paciente));
+    if(!a||!p)return;
+    reasignacion={a,p};
+    tituloReasignar.textContent=Salus.ordenNombre(p);
+    actualReasignar.innerHTML=`Actual: <strong>${fechaHora(a.fecha_registro)}</strong> · <strong>${Salus.escape(a.escuela)}</strong> · <strong>${Salus.escape(a.arreador)}</strong> · Tarifa ${dinero(a.monto_total)} · Pagado ${dinero(a.pagado)}`;
+    const porEscuela=new Map();
+    conveniosReasignables(a).forEach(c=>porEscuela.set(Number(c.id_escuela),c.escuela));
+    reasignarEscuela.innerHTML=[...porEscuela].sort((x,y)=>String(x[1]).localeCompare(String(y[1]))).map(([id,nombre])=>`<option value="${id}">${Salus.escape(nombre)}</option>`).join('');
+    reasignarEscuela.value=String(a.id_escuela_convenio);
+    reasignarFecha.value=a.fecha_registro;
+    reasignarMotivo.value='';mensajeReasignar.textContent='';
+    cargarArreadoresReasignar(a.id_arreador_escuela);
+    modalReasignar.showModal();
+    reasignarFecha.focus();
+}
+function cargarArreadoresReasignar(idConvenio=''){
+    const {a}=reasignacion;
+    const opciones=conveniosReasignables(a).filter(c=>Number(c.id_escuela)===Number(reasignarEscuela.value))
+        .sort((x,y)=>String(x.arreador).localeCompare(String(y.arreador)));
+    reasignarArreador.innerHTML=opciones.length?opciones.map(c=>`<option value="${Number(c.id_arreador_escuela)}">${Salus.escape(c.arreador)}${Number(c.activo)?'':' (inactivo)'}</option>`).join('')
+        :'<option value="">Sin convenios para esta escuela</option>';
+    if(opciones.some(c=>String(c.id_arreador_escuela)===String(idConvenio)))reasignarArreador.value=String(idConvenio);
+    resumenReasignacion();
+}
+function resumenReasignacion(){
+    if(!reasignacion)return;
+    const {a,p}=reasignacion;
+    const convenio=(finanzas.convenios||[]).find(c=>Number(c.id_arreador_escuela)===Number(reasignarArreador.value));
+    const cambios=[];
+    if(reasignarFecha.value&&reasignarFecha.value!==a.fecha_registro)cambios.push(`fecha ${fechaHora(a.fecha_registro)} → <strong>${fechaHora(reasignarFecha.value)}</strong>`);
+    if(convenio&&Number(convenio.id_arreador_escuela)!==Number(a.id_arreador_escuela))cambios.push(`convenio → <strong>${Salus.escape(convenio.escuela)} · ${Salus.escape(convenio.arreador)}</strong>`);
+    let texto=cambios.length?`Cambios: ${cambios.join(' · ')}.`:'Sin cambios todavía.';
+    mensajeReasignar.textContent='';
+    if(convenio){
+        const tarifa=tarifaPara(p,convenio),saldo=tarifa-Number(a.pagado);
+        if(Number(convenio.id_arreador_escuela)!==Number(a.id_arreador_escuela))texto+=` Tarifa nueva ${dinero(tarifa)} · saldo ${dinero(Math.max(saldo,0))}.`;
+        if(saldo<0)mensajeReasignar.textContent=`Lo pagado (${dinero(a.pagado)}) supera la tarifa de ese convenio (${dinero(tarifa)}).`;
+    }
+    resumenReasignar.innerHTML=texto;
+    btnGuardarReasignar.disabled=!cambios.length||!convenio||mensajeReasignar.textContent!=='';
+}
+if(puedeEditarPacientes){
+    reasignarEscuela.addEventListener('change',()=>cargarArreadoresReasignar());
+    reasignarArreador.addEventListener('change',resumenReasignacion);
+    reasignarFecha.addEventListener('input',resumenReasignacion);
+    formReasignar.addEventListener('submit',async event=>{
+        event.preventDefault();if(!reasignacion)return;
+        btnGuardarReasignar.disabled=true;mensajeReasignar.textContent='';
+        try{
+            const r=await Salus.json('backend/postulantesFinanzasDAO.php?q=reasignar_registro',{method:'POST',body:Salus.form({
+                id_arreador_postulante:reasignacion.a.id_arreador_postulante,fecha:reasignarFecha.value,
+                id_arreador_escuela:reasignarArreador.value,motivo:reasignarMotivo.value.trim()
+            })});
+            modalReasignar.close();Salus.toast(r.mensaje||'Registro actualizado.');
+            await Promise.all([cargar(),cargarFinanzas()]);
+        }catch(error){mensajeReasignar.textContent=error.message;btnGuardarReasignar.disabled=false;}
+    });
+}
 
 /* ---------- Observaciones del registro (comentarios por usuario, como en atención) ---------- */
 let observacionesRegistro=null; // {idAsignacion}
