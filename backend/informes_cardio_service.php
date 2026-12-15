@@ -58,9 +58,10 @@ function plantillasInformeCardio(): array
             'conclusion' => "PRUEBA ERGOMETRICA NEGATIVA PARA ISQUEMIA\nBUENA CAPACIDAD FISICA\nNO ARRITMIAS\nBUEN CONTROL TENSIONAL",
         ],
         'ECOCARDIO_DOPPLER' => [
+            // "nombre" es el texto del botón; el PDF usa "titulo".
             'nombre' => 'Doppler',
             'tipo' => 'ecocardio',
-            'titulo' => ' Informe de Ecocardiografía-Doppler-Color',
+            'titulo' => 'Informe de Ecocardiografía-Doppler-Color',
             'formato' => 'A4',
             'sexo' => null,
             'imagenes' => false,
@@ -69,7 +70,7 @@ function plantillasInformeCardio(): array
                 . "Buena función sistólica ventricular izquierda.\n"
                 . "Motilidad segmentaria normal en reposo.\n"
                 . "Alteración de la relajación ventricular izquierda con presiones de llenado normales\n"
-                . "Parametros de funcion diastólica dentro limites normales\n"
+                . "Parámetros de función diastólica dentro de límites normales\n"
                 . "Ausencia de anomalías valvulares significativas.\n"
                 . "Presiones pulmonares normales.\n"
                 . "ECOCARDIOGRAMA NORMAL",

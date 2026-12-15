@@ -19,7 +19,7 @@ function imprimirEcocardio(array $plantilla, array $pacientes, array $guardados)
         'margin_left' => 18,
     ]);
     $mpdf = new \Mpdf\Mpdf($configuracion);
-    $mpdf->SetTitle($plantilla['nombre']);
+    $mpdf->SetTitle($plantilla['titulo']);
     $mpdf->SetAuthor('Clínica Médica Florentín');
     $mpdf->WriteHTML('<style>body { ' . FUENTE_ECOCARDIO . ' font-size:11pt; }</style>');
     $membrete = membreteClinicaHtml();
@@ -34,7 +34,7 @@ function imprimirEcocardio(array $plantilla, array $pacientes, array $guardados)
         $mpdf->WriteHTML($membrete . htmlEcocardio($plantilla, $paciente, $resultado));
     }
 
-    $mpdf->Output('Informes_DOPPLER.pdf', 'I');
+    $mpdf->Output('Informes_ECOCARDIOGRAMA_DOPPLER.pdf', 'I');
 }
 
 function ecoHtml($valor): string
@@ -90,7 +90,7 @@ function htmlEcocardio(array $plantilla, array $paciente, array $resultado): str
     $html .= '<table style="border-collapse:collapse; margin-top:1.5mm; width:100%;">'
         . $fila('Aorta (AO):', '', $c['aorta'], true, 'v.n.: 20 - 37', 'mm')
         . $fila('Aurícula izquierda (AI):', '', $c['auricula_izquierda'], true, 'v.n.: 20 - 40', 'mm')
-        . $fila('Ventriculo derecho:', '', $c['ventriculo_derecho'], true, 'v.n.: 09 - 26', 'mm')
+        . $fila('Ventrículo derecho:', '', $c['ventriculo_derecho'], true, 'v.n.: 09 - 26', 'mm')
         . $fila('Ventrículo izquierdo:', 'Diástole', $c['vi_diastole'], true, 'v.n.: 37 - 56', 'mm')
         . $fila('', 'Sístole', $c['vi_sistole'], true, 'v.n.: 27 - 37', 'mm')
         . filaVolumenEcocardio('Volumen de fin de Diástole del VI:', $k['volumen_diastole'], $k['volumen_diastole_indexado'], $m2)
@@ -99,9 +99,9 @@ function htmlEcocardio(array $plantilla, array $paciente, array $resultado): str
         . $fila('Fracción de eyección:', '', $k['fraccion_eyeccion'], true, 'v.n.: 55 - 70 %', '', true)
         . $fila('Espesor del tabique interventricular:', '', $c['tabique'], true, 'v.n.: 7 - 11', 'mm')
         . $fila('Espesor de la pared posterior del VI:', '', $c['pared_posterior'], true, 'v.n.: 7 - 11', 'mm')
-        . $fila('Espesor parietal relativo:', '', $k['espesor_relativo'], true, 'HVI  concéntrica >0.42 – HVI excéntrica <=0.42', '', true)
+        . $fila('Espesor parietal relativo:', '', $k['espesor_relativo'], true, 'HVI concéntrica >0.42 – HVI excéntrica <=0.42', '', true)
         . $fila('Masa del VI (g):', '', $k['masa'], true, '', '', true)
-        . $fila('Indice de Masa del VI (g/m2):', '', $k['indice_masa'], true, 'v.n.: <125 g/m2 (hombres) - <95 g/m2 (mujeres)', '', true)
+        . $fila('Índice de Masa del VI (g/m2):', '', $k['indice_masa'], true, 'v.n.: <125 g/m2 (hombres) - <95 g/m2 (mujeres)', '', true)
         . '</table>';
 
     $html .= tituloSeccionEcocardio('Examen Doppler');
@@ -135,7 +135,7 @@ function htmlEcocardio(array $plantilla, array $paciente, array $resultado): str
         . '</table>';
 
     if ($resultado['conclusion'] !== '') {
-        $html .= '<div style="' . FUENTE_ECOCARDIO . ' font-size:11pt; font-weight:bold; margin-top:1mm;">CONCLUSION</div>'
+        $html .= '<div style="' . FUENTE_ECOCARDIO . ' font-size:11pt; font-weight:bold; margin-top:1mm;">CONCLUSIÓN</div>'
             . '<div style="' . FUENTE_ECOCARDIO . ' font-size:10pt; font-weight:bold; line-height:1.25; margin:2mm 0 0 2mm;">'
             . nl2br(ecoHtml($resultado['conclusion'])) . '</div>';
     }
