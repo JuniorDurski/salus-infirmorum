@@ -36,6 +36,9 @@ try {
         case 'quitar_descripcion':
             quitarDescripcionRecibo($conexion);
             break;
+        case 'decodificar':
+            decodificarCodigoRecibo($conexion);
+            break;
         case 'registrar_pago':
             if (!tienePermiso($identidadRecibos, 'pacientes.editar')) {
                 errorRecibos('No tiene permiso para registrar pagos.', 403);
@@ -47,6 +50,48 @@ try {
     }
 } catch (mysqli_sql_exception $e) {
     responderJson(['status' => 'error', 'mensaje' => 'No fue posible completar la operación: ' . $e->getMessage()], 422);
+}
+
+/**
+ * Traduce el código de control impreso al pie de un recibo y lo compara con el
+ * recibo guardado: si el número, la inscripción o la cédula no coinciden, avisa.
+ */
+function decodificarCodigoRecibo(mysqli $db): void
+{
+    $codigo = strtoupper((string) preg_replace('/\s+/', '', (string) ($_GET['codigo'] ?? '')));
+    $datos = recibosDecodificarControl($codigo);
+    if ($datos === null) {
+        errorRecibos('La metadata no es válida o fue alterada: el dígito verificador no coincide.');
+    }
+    $stmt = $db->prepare(
+        'SELECT r.numero, r.id_arreador_postulante, r.impresiones, p.nombre AS postulante, p.documento,
+                ue.nombre AS emisor
+         FROM postulantes_recibo r
+         INNER JOIN postulantes_arreador_postulante ap ON ap.id_arreador_postulante = r.id_arreador_postulante
+         INNER JOIN pacientes p ON p.id_paciente = ap.id_paciente
+         LEFT JOIN usuarios ue ON ue.id_usuario = r.emitido_por
+         WHERE r.id_recibo = ?'
+    );
+    $stmt->bind_param('i', $datos['id_recibo']);
+    $stmt->execute();
+    $recibo = $stmt->get_result()->fetch_assoc();
+
+    $stmt = $db->prepare('SELECT nombre FROM usuarios WHERE id_usuario = ?');
+    $stmt->bind_param('i', $datos['impreso_por']);
+    $stmt->execute();
+    $impresor = $stmt->get_result()->fetch_assoc()['nombre'] ?? null;
+
+    $coincide = $recibo !== null
+        && (int) $recibo['numero'] === $datos['numero']
+        && (int) $recibo['id_arreador_postulante'] === $datos['id_asignacion']
+        && (int) preg_replace('/\D/', '', (string) $recibo['documento']) === $datos['documento'];
+    responderJson([
+        'status' => 'ok',
+        'datos' => $datos,
+        'recibo' => $recibo,
+        'impresor' => $impresor,
+        'coincide' => $coincide,
+    ]);
 }
 
 function catalogosRecibos(mysqli $db, array $identidad): void

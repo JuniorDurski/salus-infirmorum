@@ -42,6 +42,11 @@ include 'menu.php';
 .recibos-descripcion-item small { grid-column: 1; }
 .recibos-descripcion-item .table-actions { grid-column: 2; grid-row: 1 / span 2; }
 .recibos-comodines { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.recibos-control-ejemplo { margin: 0 0 8px; }
+.recibos-toolbar .acciones-impresion { align-items: center; display: flex; gap: 8px; justify-content: flex-end; }
+.recibos-metadata-estado { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; margin: 10px 0 8px; }
+.recibos-control-ejemplo code { font-size: .95rem; letter-spacing: .5px; }
+.recibos-control-tabla th, .recibos-control-tabla td { font-size: .86rem; padding: 7px 10px; text-align: left; }
 .recibos-nueva-descripcion { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
 @media (max-width: 1360px) {
     .recibos-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
@@ -109,7 +114,6 @@ include 'menu.php';
             <label for="reciboDescripcion">Descripción del recibo</label>
             <div class="recibos-descripcion-control">
                 <select id="reciboDescripcion"><option value="">Cargando…</option></select>
-                <button type="button" class="btn-secondary" id="btnDescripciones" title="Crear o administrar descripciones">Nueva / administrar</button>
             </div>
         </div>
         <div class="campo">
@@ -120,6 +124,7 @@ include 'menu.php';
             </select>
         </div>
         <div class="acciones-impresion" style="margin:0">
+            <button type="button" class="btn-secondary" id="btnInfoControl" title="Qué significa la metadata al pie del recibo y cómo verificarla">Metadata</button>
             <button type="button" class="btn-print" id="btnImprimirRecibos" disabled>Imprimir recibos</button>
         </div>
         <p class="recibos-vista-previa" id="reciboVistaPrevia"></p>
@@ -186,6 +191,48 @@ include 'menu.php';
         <button type="button" class="btn-secondary" onclick="modalHistorialRecibos.close()">Cerrar</button>
         <button type="button" id="btnImprimirHistorial">Imprimir historial completo</button>
     </div>
+</dialog>
+
+<dialog class="modal modal-medium" id="modalCodigoControl">
+    <div class="modal-header">
+        <div><span class="eyebrow">Recibos</span><h2>Metadata del recibo</h2><p class="help-text">La línea pequeña al pie de cada recibo identifica cómo y por quién fue emitido e impreso.</p></div>
+        <button class="icon-button" type="button" onclick="modalCodigoControl.close()" aria-label="Cerrar">×</button>
+    </div>
+    <div class="modal-body">
+        <p class="recibos-control-ejemplo"><code>SI3T.3.3.3.A.26F3E.26F4H.2.9N80.0.391QK-NO</code></p>
+        <p class="help-text">Empieza con <strong>SI</strong>, sigue con once datos separados por puntos, escritos en base 36 (dígitos 0-9 y letras A-Z), y termina con un <strong>verificador</strong> de dos caracteres después del guion.</p>
+        <div class="table-wrap">
+            <table class="recibos-control-tabla">
+                <thead><tr><th>#</th><th>Dato</th><th>Ejemplo</th><th>Significa</th></tr></thead>
+                <tbody>
+                    <tr><td>1</td><td>Número del recibo</td><td><code>3T</code></td><td>137 → Nº 000137</td></tr>
+                    <tr><td>2</td><td>Id del recibo</td><td><code>3</code></td><td>Registro interno del recibo</td></tr>
+                    <tr><td>3</td><td>Id de la inscripción</td><td><code>3</code></td><td>Registro del postulante en su convenio</td></tr>
+                    <tr><td>4</td><td>Emitido por</td><td><code>3</code></td><td>Id del usuario que generó el recibo</td></tr>
+                    <tr><td>5</td><td>Impreso por</td><td><code>A</code></td><td>Id del usuario que imprimió esta copia (10)</td></tr>
+                    <tr><td>6</td><td>Fecha de emisión</td><td><code>26F3E</code></td><td>Minutos desde 01/01/2020</td></tr>
+                    <tr><td>7</td><td>Fecha de impresión</td><td><code>26F4H</code></td><td>Minutos desde 01/01/2020</td></tr>
+                    <tr><td>8</td><td>Impresiones</td><td><code>2</code></td><td>Cuántas veces se imprimió el recibo hasta esta copia</td></tr>
+                    <tr><td>9</td><td>Importe</td><td><code>9N80</code></td><td>Gs. 450.000</td></tr>
+                    <tr><td>10</td><td>Saldo</td><td><code>0</code></td><td>Saldo pendiente después del pago</td></tr>
+                    <tr><td>11</td><td>Cédula</td><td><code>391QK</code></td><td>C.I. del postulante, solo números</td></tr>
+                    <tr><td>✓</td><td>Verificador</td><td><code>NO</code></td><td>Si se cambia cualquier carácter de la metadata, deja de coincidir</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <form id="formCodigoControl" class="recibos-nueva-descripcion" autocomplete="off" style="margin-top:16px">
+            <h3 style="margin:0 0 10px; font-size:.98rem">Verificar un recibo</h3>
+            <div class="campo">
+                <label for="codigoControl">Metadata impresa</label>
+                <div class="recibos-descripcion-control">
+                    <input id="codigoControl" maxlength="120" placeholder="Pegue o escriba la metadata del pie del recibo" required>
+                    <button type="submit" id="btnVerificarCodigo">Verificar</button>
+                </div>
+            </div>
+            <div id="resultadoCodigoControl" role="status"></div>
+        </form>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn-secondary" onclick="modalCodigoControl.close()">Cerrar</button></div>
 </dialog>
 
 <dialog class="modal modal-medium" id="modalDescripciones">
@@ -579,7 +626,6 @@ reciboDescripcion.addEventListener('change', () => {
     almacenRecibos.set(claveDescripcionRecibo, reciboDescripcion.value);
     actualizarVistaPrevia();
 });
-btnDescripciones.addEventListener('click', abrirDescripciones);
 
 historialTabla.addEventListener('click', evento => {
     const boton = evento.target.closest('[data-imprimir-recibo]');
@@ -686,5 +732,59 @@ formDescripcion.addEventListener('submit', async evento => {
 window.addEventListener('focus', refrescarTrasImprimir);
 Salus.filtrosAutomaticos([reciboTexto, reciboEscuela, reciboArreador, reciboFecha, reciboEstado], buscarRecibos);
 iniciarRecibos().then(buscarRecibos);
+/* ---------- Metadata del pie del recibo ---------- */
+let metadataVerificada = '';
+// Abre la copia tal como se imprimió (fecha, impresor y Nº de impresión de la metadata), sin registrar una impresión nueva.
+function verImpresionMetadata() {
+    if (!metadataVerificada) return;
+    const form = document.createElement('form');
+    form.method = 'POST'; form.action = 'reportes/recibos.php'; form.target = '_blank';
+    [['codigo', metadataVerificada], ['csrf_token', Salus.csrf]].forEach(([name, value]) => {
+        const input = document.createElement('input');
+        input.type = 'hidden'; input.name = name; input.value = value;
+        form.appendChild(input);
+    });
+    document.body.appendChild(form); form.submit(); form.remove();
+}
+function abrirCodigoControl() {
+    resultadoCodigoControl.innerHTML = '';
+    modalCodigoControl.showModal();
+    codigoControl.focus();
+}
+btnInfoControl.addEventListener('click', abrirCodigoControl);
+formCodigoControl.addEventListener('submit', async evento => {
+    evento.preventDefault();
+    btnVerificarCodigo.disabled = true;
+    resultadoCodigoControl.innerHTML = '';
+    metadataVerificada = '';
+    try {
+        const r = await Salus.json(`backend/recibosDAO.php?q=decodificar&codigo=${encodeURIComponent(codigoControl.value.trim())}`);
+        const d = r.datos, recibo = r.recibo;
+        if (recibo) metadataVerificada = codigoControl.value.trim();
+        const estado = !recibo
+            ? '<span class="badge badge-warn">La metadata es válida pero el recibo no existe en el sistema</span>'
+            : r.coincide
+                ? '<span class="badge badge-success">Metadata válida: coincide con el recibo guardado</span>'
+                : '<span class="badge badge-warn">La metadata es válida pero no coincide con el recibo guardado</span>';
+        const botonVer = recibo ? '<button type="button" class="btn-small" id="btnVerImpresionMetadata" title="Abre esta copia tal como se imprimió, sin registrar una impresión nueva">Ver impresión</button>' : '';
+        const fila = (dato, valor) => `<tr><th>${dato}</th><td>${valor}</td></tr>`;
+        resultadoCodigoControl.innerHTML = `<div class="recibos-metadata-estado">${estado}${botonVer}</div>
+            <div class="table-wrap"><table class="recibos-control-tabla"><tbody>
+            ${fila('Recibo', `Nº ${String(d.numero).padStart(6, '0')} · id ${Number(d.id_recibo)}`)}
+            ${fila('Postulante', recibo ? `${Salus.escape(recibo.postulante)} · C.I. ${Salus.escape(Salus.cedula(recibo.documento))}` : `C.I. ${Number(d.documento)}`)}
+            ${fila('Inscripción', `id ${Number(d.id_asignacion)}`)}
+            ${fila('Emitido', `${fechaRecibo(d.emitido_en)} · usuario ${Number(d.emitido_por)}${recibo?.emisor ? ' (' + Salus.escape(recibo.emisor) + ')' : ''}`)}
+            ${fila('Esta copia', `impresa el ${fechaRecibo(d.impreso_en)} · usuario ${Number(d.impreso_por)}${r.impresor ? ' (' + Salus.escape(r.impresor) + ')' : ''} · impresión Nº ${Number(d.impresiones)}${recibo ? ' de ' + Number(recibo.impresiones) : ''}`)}
+            ${fila('Importe / saldo', `${dineroRecibo(d.monto)} · saldo ${dineroRecibo(d.saldo)}`)}
+            </tbody></table></div>`;
+        document.getElementById('btnVerImpresionMetadata')?.addEventListener('click', verImpresionMetadata);
+    } catch (error) {
+        resultadoCodigoControl.innerHTML = `<div class="mensaje" style="margin-top:10px">${Salus.escape(error.message)}</div>`;
+    } finally {
+        btnVerificarCodigo.disabled = false;
+        resultadoCodigoControl.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+    }
+});
+
 </script>
 <?php include 'footer.php'; ?>

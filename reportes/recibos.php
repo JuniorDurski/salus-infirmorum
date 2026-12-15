@@ -26,6 +26,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
 requerirAutenticacion($conexion, 'reportes.recibos.imprimir');
 validarCsrf();
 
+// Ver impresión: reconstruye la copia descripta por un código de control (metadata)
+// con su fecha, impresor y número de impresión. Solo muestra: no registra nada.
+if (trim((string) ($_POST['codigo'] ?? '')) !== '') {
+    $datos = recibosDecodificarControl(strtoupper((string) preg_replace('/\s+/', '', (string) $_POST['codigo'])));
+    $recibo = $datos === null ? null : (recibosCargar($conexion, [$datos['id_recibo']])[0] ?? null);
+    if ($recibo === null || (int) $recibo['numero'] !== $datos['numero']) {
+        http_response_code(404);
+        exit('La metadata no es válida, fue alterada o el recibo ya no existe.');
+    }
+    $recibo['impresiones'] = $datos['impresiones'];
+    $mpdf = pdfRecibos([$recibo], $datos['impreso_en'] . ':00', (int) $datos['impreso_por']);
+    $mpdf->Output('Recibo_' . numeroRecibo($recibo['numero']) . '_vista.pdf', 'I');
+    exit;
+}
+
 $idsAsignacion = recibosIdsValidos(preg_split('/\s*,\s*/', trim((string) ($_POST['asignaciones'] ?? '')), -1, PREG_SPLIT_NO_EMPTY));
 $idsRecibo = recibosIdsValidos(preg_split('/\s*,\s*/', trim((string) ($_POST['recibos'] ?? '')), -1, PREG_SPLIT_NO_EMPTY));
 $modo = ($_POST['modo'] ?? '') === 'todos' ? 'todos' : 'ultimo';

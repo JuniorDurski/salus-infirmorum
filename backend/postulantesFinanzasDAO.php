@@ -730,7 +730,7 @@ function editarPago(mysqli $db): void
 /**
  * Cambia la fecha del estudio (pasada o futura) y/o el convenio (escuela y
  * arreador) de un registro activo, en una sola operación. Conserva la hora del
- * registro, recalcula el saldo guardado en cada pago con la tarifa nueva, deja
+ * registro, adapta los pagos a la tarifa nueva (ver más abajo), deja
  * constancia del cambio en las observaciones y renumera el orden por convenio y día.
  */
 function reasignarRegistro(mysqli $db, array $identidad): void
@@ -751,7 +751,8 @@ function reasignarRegistro(mysqli $db, array $identidad): void
         $stmt = $db->prepare(
             'SELECT ap.id_arreador_postulante, ap.id_arreador_escuela, ap.derivado_en,
                     DATE_FORMAT(ap.derivado_en, \'%Y-%m-%d\') AS fecha_actual, p.es_femenino,
-                    a.nombre AS arreador, e.nombre AS escuela
+                    a.nombre AS arreador, e.nombre AS escuela,
+                    IF(p.es_femenino = 1, ae.monto_total_mujer, ae.monto_total_hombre) AS tarifa_actual
              FROM postulantes_arreador_postulante ap
              INNER JOIN pacientes p ON p.id_paciente = ap.id_paciente
              INNER JOIN postulantes_arreador_escuela ae ON ae.id_arreador_escuela = ap.id_arreador_escuela
@@ -788,23 +789,46 @@ function reasignarRegistro(mysqli $db, array $identidad): void
             errorFinanzas('No hay cambios para guardar.');
         }
 
-        // Saldo de cada pago con la tarifa del convenio nuevo.
+        // Cambiar de convenio corrige un error de carga. Si la tarifa nueva es mayor,
+        // los pagos no cambian y queda saldo pendiente por la diferencia. Si lo pagado
+        // supera la tarifa nueva, se baja lo pagado hasta la tarifa: el saldo queda en
+        // 0 sin saldo a favor del postulante. El ajuste queda en las observaciones.
         $tarifa = (int) $registro['es_femenino'] === 1 ? $convenio['monto_total_mujer'] : $convenio['monto_total_hombre'];
+        $tarifaCentavos = montoCentavos($tarifa);
         $stmt = $db->prepare(
             'SELECT id_pago, monto FROM postulantes_pago
              WHERE id_arreador_postulante = ? ORDER BY fecha, id_pago FOR UPDATE'
         );
         $stmt->bind_param('i', $id);
         $stmt->execute();
-        $saldoCentavos = montoCentavos($tarifa);
-        $saldos = [];
+        $pagos = [];
         foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $pago) {
-            $saldoCentavos -= montoCentavos($pago['monto']);
-            $saldos[(int) $pago['id_pago']] = number_format($saldoCentavos / 100, 2, '.', '');
+            $pagos[(int) $pago['id_pago']] = montoCentavos($pago['monto']);
         }
-        if ($saldoCentavos < 0) {
-            errorFinanzas('Lo ya pagado supera la tarifa del convenio elegido (Gs. '
-                . number_format((float) $tarifa, 0, ',', '.') . '). Corrija los pagos antes de cambiarlo.');
+        $pagadoCentavos = array_sum($pagos);
+        $objetivoCentavos = $pagadoCentavos;
+        if (!$mismoConvenio && $pagadoCentavos > $tarifaCentavos) {
+            $objetivoCentavos = $tarifaCentavos;
+        }
+        $montosNuevos = $pagos;
+        $diferencia = $objetivoCentavos - $pagadoCentavos;
+        if ($diferencia < 0) {
+            // Se descuenta desde el último pago hacia atrás.
+            $restante = -$diferencia;
+            foreach (array_reverse(array_keys($montosNuevos)) as $idPago) {
+                $descuento = min($restante, $montosNuevos[$idPago]);
+                $montosNuevos[$idPago] -= $descuento;
+                $restante -= $descuento;
+                if ($restante === 0) {
+                    break;
+                }
+            }
+        }
+        $saldoCentavos = $tarifaCentavos;
+        $saldos = [];
+        foreach ($montosNuevos as $idPago => $montoCentavos) {
+            $saldoCentavos -= $montoCentavos;
+            $saldos[$idPago] = number_format(max($saldoCentavos, 0) / 100, 2, '.', '');
         }
 
         $cambios = [];
@@ -816,7 +840,16 @@ function reasignarRegistro(mysqli $db, array $identidad): void
             $cambios[] = 'convenio ' . $convenio['escuela'] . ' - ' . $convenio['arreador']
                 . ' (antes ' . $registro['escuela'] . ' - ' . $registro['arreador'] . ')';
         }
-        $texto = 'Cambio de ' . implode(' y ', $cambios) . '.' . ($motivo !== null ? ' Motivo: ' . $motivo : '');
+        $ajuste = '';
+        if ($diferencia !== 0) {
+            $gs = static fn(int $centavos): string => 'Gs. ' . number_format($centavos / 100, 0, ',', '.');
+            $ajuste = ' Lo pagado superaba la tarifa nueva: los pagos bajan de ' . $gs($pagadoCentavos)
+                . ' a ' . $gs($objetivoCentavos) . ' y el saldo queda en Gs. 0.';
+        } elseif (!$mismoConvenio && $saldoCentavos > 0 && $tarifaCentavos > montoCentavos($registro['tarifa_actual'])) {
+            $gs = static fn(int $centavos): string => 'Gs. ' . number_format($centavos / 100, 0, ',', '.');
+            $ajuste = ' La tarifa nueva es mayor: queda un saldo pendiente de ' . $gs($saldoCentavos) . '.';
+        }
+        $texto = 'Cambio de ' . implode(' y ', $cambios) . '.' . $ajuste . ($motivo !== null ? ' Motivo: ' . $motivo : '');
         $comentario = json_encode(comentarioObservacion($texto, $identidad), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         // Se conserva la hora del registro para no alterar el orden dentro del día.
@@ -831,9 +864,16 @@ function reasignarRegistro(mysqli $db, array $identidad): void
         $stmt->execute();
 
         $stmt = $db->prepare('UPDATE postulantes_pago SET saldo = ? WHERE id_pago = ?');
+        $ajustar = $db->prepare('UPDATE postulantes_pago SET monto = ?, modificado_por = ?, modificado_en = NOW() WHERE id_pago = ?');
+        $actor = usuarioSesionId();
         foreach ($saldos as $idPago => $saldo) {
             $stmt->bind_param('si', $saldo, $idPago);
             $stmt->execute();
+            if ($montosNuevos[$idPago] !== $pagos[$idPago]) {
+                $monto = number_format($montosNuevos[$idPago] / 100, 2, '.', '');
+                $ajustar->bind_param('sii', $monto, $actor, $idPago);
+                $ajustar->execute();
+            }
         }
 
         require_once __DIR__ . '/codigos_pacientes.php';
@@ -843,7 +883,7 @@ function reasignarRegistro(mysqli $db, array $identidad): void
         $db->rollback();
         throw $e;
     }
-    responderJson(['status' => 'ok', 'mensaje' => 'Registro actualizado: ' . implode(' y ', $cambios) . '.']);
+    responderJson(['status' => 'ok', 'mensaje' => 'Registro actualizado: ' . implode(' y ', $cambios) . '.' . $ajuste]);
 }
 
 /**

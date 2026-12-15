@@ -132,6 +132,7 @@ include 'menu.php';
             </div>
             <div class="campo"><label for="reasignarMotivo">Motivo</label><input id="reasignarMotivo" maxlength="500" placeholder="Opcional: queda en las observaciones"></div>
             <div id="resumenReasignar" class="help-text" role="status"></div>
+            <style>.aviso-reasignar{background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:8px;color:var(--text);font-weight:600;margin-top:8px;padding:8px 10px;}</style>
             <div id="mensajeReasignar" class="mensaje" role="alert"></div>
         </div>
         <div class="modal-footer" style="gap:10px"><button class="btn-secondary" type="button" onclick="modalReasignar.close()">Cancelar</button><button type="submit" id="btnGuardarReasignar">Guardar cambios</button></div>
@@ -400,20 +401,26 @@ function cargarArreadoresReasignar(idConvenio=''){
 }
 function resumenReasignacion(){
     if(!reasignacion)return;
-    const {a,p}=reasignacion;
+    const {a}=reasignacion;
     const convenio=(finanzas.convenios||[]).find(c=>Number(c.id_arreador_escuela)===Number(reasignarArreador.value));
     const cambios=[];
     if(reasignarFecha.value&&reasignarFecha.value!==a.fecha_registro)cambios.push(`fecha ${fechaHora(a.fecha_registro)} → <strong>${fechaHora(reasignarFecha.value)}</strong>`);
-    if(convenio&&Number(convenio.id_arreador_escuela)!==Number(a.id_arreador_escuela))cambios.push(`convenio → <strong>${Salus.escape(convenio.escuela)} · ${Salus.escape(convenio.arreador)}</strong>`);
+    const cambiaConvenio=convenio&&Number(convenio.id_arreador_escuela)!==Number(a.id_arreador_escuela);
+    if(cambiaConvenio)cambios.push(`convenio → <strong>${Salus.escape(convenio.escuela)} · ${Salus.escape(convenio.arreador)}</strong>`);
     let texto=cambios.length?`Cambios: ${cambios.join(' · ')}.`:'Sin cambios todavía.';
+    let aviso='';
     mensajeReasignar.textContent='';
-    if(convenio){
-        const tarifa=tarifaPara(p,convenio),saldo=tarifa-Number(a.pagado);
-        if(Number(convenio.id_arreador_escuela)!==Number(a.id_arreador_escuela))texto+=` Tarifa nueva ${dinero(tarifa)} · saldo ${dinero(Math.max(saldo,0))}.`;
-        if(saldo<0)mensajeReasignar.textContent=`Lo pagado (${dinero(a.pagado)}) supera la tarifa de ese convenio (${dinero(tarifa)}).`;
+    if(cambiaConvenio){
+        // Misma regla que el servidor: tarifa mayor deja saldo pendiente; si lo pagado
+        // supera la tarifa nueva, se baja hasta la tarifa y el saldo queda en 0 (sin saldo a favor).
+        const tarifa=tarifaPara(a,convenio),pagado=Number(a.pagado),anterior=Number(a.monto_total);
+        const pagadoNuevo=Math.min(pagado,tarifa),saldo=tarifa-pagadoNuevo;
+        texto+=` Tarifa nueva ${dinero(tarifa)} · pagado ${dinero(pagadoNuevo)} · saldo ${dinero(saldo)}.`;
+        if(pagadoNuevo<pagado)aviso=`La tarifa nueva (${dinero(tarifa)}) es menor a lo pagado (${dinero(pagado)}): los pagos se ajustan a ${dinero(tarifa)} y el saldo queda en ${dinero(0)}.`;
+        else if(tarifa>anterior&&saldo>0)aviso=`La tarifa nueva (${dinero(tarifa)}) es mayor a la anterior (${dinero(anterior)}): queda un saldo pendiente de ${dinero(saldo)}.`;
     }
-    resumenReasignar.innerHTML=texto;
-    btnGuardarReasignar.disabled=!cambios.length||!convenio||mensajeReasignar.textContent!=='';
+    resumenReasignar.innerHTML=texto+(aviso?`<div class="aviso-reasignar">⚠ ${aviso}</div>`:'');
+    btnGuardarReasignar.disabled=!cambios.length||!convenio;
 }
 if(puedeEditarPacientes){
     reasignarEscuela.addEventListener('change',()=>cargarArreadoresReasignar());
