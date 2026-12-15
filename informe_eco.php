@@ -11,6 +11,10 @@ include 'menu.php';
 .eco-editor .campo { margin: 0; }
 .eco-editor textarea { min-height: 105px; }
 .eco-editor .eco-introduccion textarea, .eco-editor .eco-conclusion textarea { min-height: 125px; }
+.eco-medidas { border: 1px solid var(--border); border-radius: 12px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 0; padding: 10px 14px 14px; }
+.eco-medidas legend { font-weight: 600; padding: 0 6px; }
+.eco-ayuda { color: var(--muted, #64748b); display: block; font-size: .78rem; margin-top: 4px; }
+.eco-aviso { background: var(--surface-2); border-radius: 10px; margin: 0; padding: 10px 12px; }
 .eco-modal { width: min(880px, calc(100vw - 30px)); max-height: 92vh; }
 .eco-selection-modal { width: min(540px, calc(100vw - 30px)); }
 .eco-study-options { display: grid; gap: 10px; }
@@ -186,6 +190,7 @@ include 'menu.php';
                 así que primero filtre por fecha o escuela. Las imágenes se asignan en orden:
                 hombres <em>Abdominal → Testicular</em>; mujeres <em>Abdominal → Ginecológica → Mamaria</em>.
                 En DISERSANFA hay un solo estudio: hombres <em>Testicular</em>; mujeres <em>Ginecológica</em>.
+                <em>Transvaginal</em> imprime las mismas imágenes de la Ginecológica.
             </p>
             <div class="eco-lote-origenes">
                 <div class="eco-lote-origen">
@@ -293,13 +298,18 @@ async function cargarImagenesEco() {
     }
 }
 
-function tieneImagenEco(id, codigo) {
-    return Boolean(imagenesEco[String(Number(id))]?.has(codigo));
+// Estudio cuyas imágenes usa el código dado (Transvaginal usa las de Ginecológica).
+function codigoImagenesEco(codigo) {
+    return plantillasEco.find(plantilla => plantilla.codigo === codigo)?.imagenes_de || codigo;
 }
 
-// "Cant.": estudios con imagen sobre estudios que le corresponden (mujeres 3, hombres 2).
+function tieneImagenEco(id, codigo) {
+    return Boolean(imagenesEco[String(Number(id))]?.has(codigoImagenesEco(codigo)));
+}
+
+// "Cant.": estudios con imagen sobre estudios con imágenes propias (mujeres 3, hombres 2).
 function cantidadImagenesEco(paciente) {
-    const estudios = estudiosCompatiblesEco(paciente);
+    const estudios = estudiosCompatiblesEco(paciente).filter(plantilla => !plantilla.imagenes_de);
     const cargados = estudios.filter(plantilla => tieneImagenEco(paciente.id_postulante, plantilla.codigo)).length;
     const clase = cargados === estudios.length ? 'badge-success' : cargados > 0 ? 'badge-warn' : 'badge-muted';
     return `<span class="badge ${clase}">${cargados}/${estudios.length}</span>`;
@@ -346,11 +356,14 @@ function abrirSeleccionEco(id, accion) {
     }[accion] || 'Imprimir informe ECO';
     seleccionPostulanteEco.textContent = Salus.ordenNombre(paciente);
     seleccionEstudiosEco.innerHTML = estudios.map(plantilla => {
+        const compartidas = plantilla.imagenes_de
+            ? ` <span class="badge badge-muted eco-estado-imagen">Usa las de ${Salus.escape(plantillasEco.find(item => item.codigo === plantilla.imagenes_de)?.nombre || plantilla.imagenes_de)}</span>`
+            : '';
         const estado = accion !== 'imagenes' ? ''
-            : tieneImagenEco(id, plantilla.codigo)
+            : (tieneImagenEco(id, plantilla.codigo)
                 ? '<span class="badge badge-success eco-estado-imagen">Imagen cargada</span>'
-                : '<span class="badge badge-muted eco-estado-imagen">Sin imagen</span>';
-        return `<button type="button" class="btn-secondary" data-eco-estudio="${Salus.escape(plantilla.codigo)}"><span>${Salus.escape(plantilla.nombre)}</span>${estado}</button>`;
+                : '<span class="badge badge-muted eco-estado-imagen">Sin imagen</span>') + compartidas;
+        return `<button type="button" class="btn-secondary" data-eco-estudio="${Salus.escape(plantilla.codigo)}"><span>${Salus.escape(plantilla.nombre)}</span><span>${estado}</span></button>`;
     }).join('');
     seleccionEstudiosEco.querySelectorAll('[data-eco-estudio]').forEach(boton => {
         boton.addEventListener('click', () => seleccionarEstudioEco(boton.dataset.ecoEstudio));
@@ -363,7 +376,7 @@ function seleccionarEstudioEco(codigo) {
     const accion = accionEcoActual;
     modalSeleccionEco.close();
     if (accion === 'editar') editarEco(id, codigo);
-    else if (accion === 'imagenes') abrirImagenesEco(id, codigo);
+    else if (accion === 'imagenes') abrirImagenesEco(id, codigoImagenesEco(codigo));
     else prepararImpresionEco([id], codigo);
 }
 
@@ -379,11 +392,33 @@ async function editarEco(id, codigo) {
         ecoEstudioTitulo.textContent = detalle.plantilla.nombre;
         ecoPostulanteTitulo.textContent = Salus.ordenNombre(paciente);
         const resultado = detalle.resultado;
-        const campos = detalle.plantilla.campos.map(campo => `<div class="campo">
-            <label>${Salus.escape(campo.etiqueta)}</label>
-            <textarea data-eco-campo="${Salus.escape(campo.clave)}" maxlength="8000">${Salus.escape(resultado.campos[campo.clave] || '')}</textarea>
-        </div>`).join('');
-        ecoCampos.innerHTML = `<div class="campo"><label>Motivo del estudio</label><input id="ecoMotivo" maxlength="500" value="${Salus.escape(resultado.motivo || '')}"></div>
+        const ayuda = campo => campo.ayuda ? `<small class="eco-ayuda">${Salus.escape(campo.ayuda)}</small>` : '';
+        // Las medidas consecutivas de un mismo grupo (diámetros uterinos) van juntas en una fila.
+        const bloques = [];
+        detalle.plantilla.campos.forEach(campo => {
+            const ultimo = bloques[bloques.length - 1];
+            if (campo.tipo === 'medida' && ultimo?.grupo === campo.grupo) ultimo.campos.push(campo);
+            else bloques.push({grupo: campo.tipo === 'medida' ? campo.grupo : null, campos: [campo]});
+        });
+        const campos = bloques.map(bloque => bloque.grupo
+            ? `<fieldset class="eco-medidas"><legend>${Salus.escape(bloque.grupo)}</legend>${bloque.campos.map(campo => `<div class="campo">
+                <label>${Salus.escape(campo.etiqueta)}</label>
+                <input data-eco-campo="${Salus.escape(campo.clave)}" maxlength="100" value="${Salus.escape(resultado.campos[campo.clave] || '')}">
+                ${ayuda(campo)}
+            </div>`).join('')}</fieldset>`
+            : bloque.campos.map(campo => `<div class="campo">
+                <label>${Salus.escape(campo.etiqueta)}</label>
+                <textarea data-eco-campo="${Salus.escape(campo.clave)}" maxlength="8000">${Salus.escape(resultado.campos[campo.clave] || '')}</textarea>
+                ${ayuda(campo)}
+            </div>`).join('')
+        ).join('');
+        const aviso = detalle.plantilla.generado && !detalle.guardado
+            ? `<p class="eco-aviso">Medidas generadas automáticamente dentro de lo normal para ${Number(detalle.paciente?.edad) || 0} años. Puede corregir cualquier campo antes de guardar.</p>`
+            : '';
+        const avisoImagenes = detalle.plantilla.imagenes_de
+            ? `<p class="help-text" style="margin:0">Este informe imprime las imágenes cargadas en ${Salus.escape(plantillasEco.find(item => item.codigo === detalle.plantilla.imagenes_de)?.nombre || detalle.plantilla.imagenes_de)}.</p>`
+            : '';
+        ecoCampos.innerHTML = `${aviso}${avisoImagenes}<div class="campo"><label>Motivo del estudio</label><input id="ecoMotivo" maxlength="500" value="${Salus.escape(resultado.motivo || '')}"></div>
             <div class="campo eco-introduccion"><label>Introducción</label><textarea id="ecoIntroduccion" maxlength="5000">${Salus.escape(resultado.introduccion || '')}</textarea></div>
             ${campos}
             <div class="campo eco-conclusion"><label>Conclusión</label><textarea id="ecoConclusion" maxlength="8000" placeholder="Este estudio puede no requerir conclusión.">${Salus.escape(resultado.conclusion || '')}</textarea></div>`;
@@ -409,7 +444,9 @@ async function abrirImagenesEco(id, codigo) {
         liberarVistasImagenEco();
         postulanteEcoActual = Number(id);
         estudioEcoActual = codigo;
-        imagenesEstudioTitulo.textContent = 'Imágenes · ' + detalle.plantilla.nombre;
+        // Estudios que imprimen estas mismas imágenes (Ginecológica → también Transvaginal).
+        const usanLasMismas = plantillasEco.filter(plantilla => plantilla.imagenes_de === codigo).map(plantilla => plantilla.nombre);
+        imagenesEstudioTitulo.textContent = 'Imágenes · ' + [detalle.plantilla.nombre, ...usanLasMismas].join(' y ');
         imagenesPostulanteTitulo.textContent = Salus.ordenNombre(paciente);
         galeriaEco = (Array.isArray(detalle.imagenes) ? detalle.imagenes : [])
             .filter(Boolean)

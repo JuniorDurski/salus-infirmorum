@@ -79,6 +79,7 @@ function listarPlantillasEco(): void
             'codigo' => $codigo,
             'nombre' => $plantilla['nombre'],
             'sexo' => $plantilla['sexo'],
+            'imagenes_de' => $plantilla['imagenes_de'] ?? null,
         ];
     }
     responderJson(['status' => 'ok', 'plantillas' => $respuesta]);
@@ -135,7 +136,7 @@ function obtenerDetalleEco(mysqli $db): void
 {
     $plantilla = exigirPlantillaEco($_GET['estudio'] ?? '');
     $id = (int) ($_GET['id_postulante'] ?? 0);
-    exigirPostulanteActivoEco($db, $id, $plantilla);
+    $paciente = exigirPostulanteActivoEco($db, $id, $plantilla);
 
     $stmt = $db->prepare(
         'SELECT resultados, imagenes, actualizado_en
@@ -147,23 +148,39 @@ function obtenerDetalleEco(mysqli $db): void
     $fila = $stmt->get_result()->fetch_assoc();
     $guardado = $fila !== null;
     $resultado = $guardado ? json_decode($fila['resultados'], true, 512, JSON_THROW_ON_ERROR) : [];
-    $resultado = normalizarResultadoInformeEco($plantilla, is_array($resultado) ? $resultado : []);
+    $resultado = normalizarResultadoInformeEco($plantilla, is_array($resultado) ? $resultado : [], $paciente);
 
+    // Transvaginal muestra las imágenes de la Ginecológica.
+    $codigoImagenes = codigoImagenesInformeEco($plantilla);
+    $imagenes = $fila['imagenes'] ?? null;
+    if ($codigoImagenes !== $plantilla['codigo']) {
+        $stmt->bind_param('is', $id, $codigoImagenes);
+        $stmt->execute();
+        $imagenes = $stmt->get_result()->fetch_assoc()['imagenes'] ?? null;
+    }
+
+    $ayudas = !empty($plantilla['generador']) ? ayudaMedidasTransvaginalEco((int) $paciente['edad']) : [];
     $campos = array_map(static fn(array $campo): array => [
         'clave' => $campo['clave'],
         'etiqueta' => $campo['etiqueta'],
+        'tipo' => $campo['tipo'],
+        'grupo' => $campo['grupo'] ?? null,
+        'ayuda' => $ayudas[$campo['clave']] ?? null,
     ], $plantilla['campos']);
 
     responderJson([
         'status' => 'ok',
         'guardado' => $guardado,
         'actualizado_en' => $fila['actualizado_en'] ?? null,
-        'imagenes' => imagenesInformeEco($fila['imagenes'] ?? null),
+        'imagenes' => imagenesInformeEco($imagenes),
         'plantilla' => [
             'codigo' => $plantilla['codigo'],
             'nombre' => $plantilla['nombre'],
+            'imagenes_de' => $plantilla['imagenes_de'] ?? null,
+            'generado' => !empty($plantilla['generador']),
             'campos' => $campos,
         ],
+        'paciente' => ['edad' => (int) $paciente['edad']],
         'resultado' => $resultado,
     ]);
 }
@@ -172,7 +189,7 @@ function guardarResultadoEco(mysqli $db, array $identidad): void
 {
     $plantilla = exigirPlantillaEco($_POST['estudio'] ?? '');
     $id = (int) ($_POST['id_postulante'] ?? 0);
-    exigirPostulanteActivoEco($db, $id, $plantilla);
+    $paciente = exigirPostulanteActivoEco($db, $id, $plantilla);
 
     $json = (string) ($_POST['resultado'] ?? '');
     if ($json === '' || strlen($json) > 100000) {
@@ -182,7 +199,7 @@ function guardarResultadoEco(mysqli $db, array $identidad): void
     if (!is_array($recibido)) {
         responderJson(['status' => 'error', 'mensaje' => 'El formato de resultados no es válido.'], 400);
     }
-    $resultado = normalizarResultadoInformeEco($plantilla, $recibido);
+    $resultado = normalizarResultadoInformeEco($plantilla, $recibido, $paciente);
     $resultadoJson = json_encode($resultado, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     $actor = (int) $identidad['id_usuario'];
     $codigo = $plantilla['codigo'];
@@ -204,11 +221,13 @@ function guardarResultadoEco(mysqli $db, array $identidad): void
 function guardarImagenesEco(mysqli $db, array $identidad): void
 {
     $plantilla = exigirPlantillaEco($_POST['estudio'] ?? '');
+    // Un estudio sin imágenes propias (Transvaginal) guarda en el que las comparte (Ginecológica).
+    $plantilla = exigirPlantillaEco(codigoImagenesInformeEco($plantilla));
     $id = (int) ($_POST['id_postulante'] ?? 0);
-    exigirPostulanteActivoEco($db, $id, $plantilla);
+    $paciente = exigirPostulanteActivoEco($db, $id, $plantilla);
     // Si el informe aún no tiene texto guardado se crea con los valores por defecto.
     $resultadoJson = json_encode(
-        normalizarResultadoInformeEco($plantilla, []),
+        normalizarResultadoInformeEco($plantilla, [], $paciente),
         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
     );
 
@@ -426,10 +445,14 @@ function exigirPlantillaEco($codigo): array
     return $plantilla;
 }
 
-function exigirPostulanteActivoEco(mysqli $db, int $id, array $plantilla): void
+/** Devuelve ['id', 'sexo', 'edad'] (edad al registrarse, como en los informes). */
+function exigirPostulanteActivoEco(mysqli $db, int $id, array $plantilla): array
 {
     if ($id <= 0) responderJson(['status' => 'error', 'mensaje' => 'Postulante no válido.'], 400);
-    $stmt = $db->prepare('SELECT es_femenino FROM pacientes WHERE id_paciente = ? AND activo = 1');
+    $stmt = $db->prepare(
+        'SELECT p.es_femenino, ' . sqlEdadRegistroPaciente('p') . ' AS edad
+         FROM pacientes p WHERE p.id_paciente = ? AND p.activo = 1'
+    );
     $stmt->bind_param('i', $id);
     $stmt->execute();
     $fila = $stmt->get_result()->fetch_assoc();
@@ -443,6 +466,7 @@ function exigirPostulanteActivoEco(mysqli $db, int $id, array $plantilla): void
             'mensaje' => 'El estudio ' . $plantilla['nombre'] . ' no corresponde al sexo del postulante.',
         ], 422);
     }
+    return ['id' => $id, 'sexo' => $sexo, 'edad' => (int) $fila['edad']];
 }
 
 function idsInformeEco($valores): array

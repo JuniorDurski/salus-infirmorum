@@ -126,9 +126,125 @@ function plantillasInformeEco(): array
             ],
             'conclusion' => 'UTERO EN AVF DE TAMAÑO NORMAL, CON INTERFASE ENDOMETRIAL NORMAL',
         ],
+        // Mismo formato que la Ginecológica; el texto sigue el modelo de ecografía transvaginal.
+        // No tiene imágenes propias: imprime y edita las de la Ginecológica ("imagenes_de").
+        // Las medidas entre llaves se generan por edad (ver medidasTransvaginalEco()).
+        'TRANSVAGINAL' => [
+            'nombre' => 'Transvaginal',
+            'titulo' => 'INFORME DE ECOGRAFIA TRANSVAGINAL',
+            'color' => '#000000',
+            'formato' => 'legal',
+            'sexo' => 'FEMENINO',
+            'conclusion_recuadro' => true,
+            'conclusion_lista' => false,
+            'mostrar_firma' => true,
+            'espacio_foto' => false,
+            'imagenes_de' => 'GINECOLOGICA',
+            'generador' => 'medidasTransvaginalEco',
+            'motivo' => 'CONTROL',
+            'introduccion' => 'El estudio ultrasonográfico de la cavidad uterina realizado con un transductor de 6.5 MHz muestra:',
+            'campos' => [
+                ['clave' => 'vejiga', 'etiqueta' => 'VEJIGA', 'tipo' => 'linea', 'subrayado' => true,
+                    'valor' => 'vacua, paredes delgadas, con bordes lisos, regulares, contenido anecogénico, sin evidencia de imágenes litiásicas en su interior.'],
+                ['clave' => 'utero', 'etiqueta' => 'UTERO', 'tipo' => 'linea', 'subrayado' => true,
+                    'valor' => 'piriforme, anteversoflexo, de tamaño y volumen conservado, con miometrio homogéneo, sin evidencia de imagen nodular en su interior.'],
+                ['clave' => 'diametro_longitudinal', 'etiqueta' => 'LONGITUDINAL', 'tipo' => 'medida', 'grupo' => 'DIAMETROS UTERINOS',
+                    'subrayado' => true, 'valor' => '{longitudinal} mm'],
+                ['clave' => 'diametro_transverso', 'etiqueta' => 'TRANSVERSO', 'tipo' => 'medida', 'grupo' => 'DIAMETROS UTERINOS',
+                    'subrayado' => true, 'valor' => '{transverso} mm'],
+                ['clave' => 'diametro_anteroposterior', 'etiqueta' => 'ANTEROPOSTERIOR', 'tipo' => 'medida', 'grupo' => 'DIAMETROS UTERINOS',
+                    'subrayado' => true, 'valor' => '{anteroposterior} mm'],
+                ['clave' => 'cavidad_uterina', 'etiqueta' => 'CAVIDAD UTERINA', 'tipo' => 'linea', 'subrayado' => true,
+                    'valor' => 'endometrio de {endometrio} mm, de aspecto y características normales, no se evidencian desviaciones de la línea endometrial, no imágenes sugerentes de pólipo y/o mioma submucoso.'],
+                ['clave' => 'anexo_derecho', 'etiqueta' => 'ANEXO DERECHO', 'tipo' => 'linea', 'subrayado' => false,
+                    'valor' => 'de forma y volumen normal, de {anexo_derecho} mm. No se evidencian masas, no quistes, no doloroso a la ecopulsión.'],
+                ['clave' => 'anexo_izquierdo', 'etiqueta' => 'ANEXO IZQUIERDO', 'tipo' => 'linea', 'subrayado' => false,
+                    'valor' => 'de forma y volumen normal, de {anexo_izquierdo} mm. No se evidencian masas, no quistes, no doloroso a la ecopulsión.'],
+                ['clave' => 'douglas', 'etiqueta' => 'FONDO DE SACO DE DOUGLAS', 'tipo' => 'linea', 'subrayado' => false,
+                    'valor' => 'no líquido libre en cavidad.'],
+            ],
+            'conclusion' => 'UTERO Y ANEXOS DE ASPECTO ECOGRAFICO CONSERVADO.',
+        ],
     ];
 
     return $plantillas;
+}
+
+/** Código del estudio cuyas imágenes usa la plantilla (el propio, o el de "imagenes_de"). */
+function codigoImagenesInformeEco(array $plantilla): string
+{
+    return (string) ($plantilla['imagenes_de'] ?? $plantilla['codigo']);
+}
+
+/**
+ * Rangos normales (mm) de la ecografía transvaginal según la edad, con las referencias
+ * habituales en Paraguay para útero no grávido y ovarios:
+ *   - menor de 18 años: útero post-menarca, todavía en crecimiento;
+ *   - 18 a 39: útero adulto de nulípara (la mayoría de las postulantes);
+ *   - 40 a 49: útero adulto, algo mayor;
+ *   - 50 o más: útero y ovarios posmenopáusicos, endometrio fino.
+ * El endometrio premenopáusico varía con el ciclo (4–12 mm entre fase proliferativa y secretora).
+ * Anexos: ancho x largo del ovario.
+ */
+function rangosTransvaginalEco(int $edad): array
+{
+    if ($edad >= 50) {
+        return ['longitudinal' => [45, 75], 'transverso' => [30, 45], 'anteroposterior' => [20, 35],
+            'endometrio' => [2.0, 4.0], 'ovario_ancho' => [10, 18], 'ovario_largo' => [15, 25]];
+    }
+    if ($edad >= 40) {
+        return ['longitudinal' => [65, 90], 'transverso' => [45, 60], 'anteroposterior' => [30, 45],
+            'endometrio' => [4.0, 12.0], 'ovario_ancho' => [18, 28], 'ovario_largo' => [25, 40]];
+    }
+    if ($edad >= 18) {
+        return ['longitudinal' => [60, 85], 'transverso' => [40, 55], 'anteroposterior' => [25, 40],
+            'endometrio' => [4.0, 12.0], 'ovario_ancho' => [18, 28], 'ovario_largo' => [25, 40]];
+    }
+    return ['longitudinal' => [55, 75], 'transverso' => [35, 50], 'anteroposterior' => [22, 35],
+        'endometrio' => [4.0, 12.0], 'ovario_ancho' => [15, 25], 'ovario_largo' => [22, 35]];
+}
+
+/**
+ * Medidas normales para la edad de la postulante. El azar es fijo por postulante y medida
+ * (md5), así la pantalla y todas las impresiones muestran lo mismo mientras no se edite.
+ * Los rangos son de pocos milímetros: se deja un margen proporcional (20 % del rango) hacia
+ * adentro en cada extremo para que ningún valor quede al borde de lo normal.
+ */
+function medidasTransvaginalEco(array $paciente): array
+{
+    $id = (int) ($paciente['id'] ?? 0);
+    $rangos = rangosTransvaginalEco((int) ($paciente['edad'] ?? 0));
+    // $semilla distingue medidas del mismo rango (ovario derecho e izquierdo no miden igual).
+    $valor = static function (string $rango, string $semilla, int $decimales = 0) use ($id, $rangos): string {
+        [$minimo, $maximo] = $rangos[$rango];
+        $margen = ($maximo - $minimo) * 0.2;
+        $azar = hexdec(substr(md5('ECO|TRANSVAGINAL|' . $id . '|' . $semilla), 0, 8)) / 4294967296;
+        return number_format($minimo + $margen + $azar * ($maximo - $minimo - 2 * $margen), $decimales, '.', '');
+    };
+    return [
+        'longitudinal' => $valor('longitudinal', 'longitudinal'),
+        'transverso' => $valor('transverso', 'transverso'),
+        'anteroposterior' => $valor('anteroposterior', 'anteroposterior'),
+        'endometrio' => $valor('endometrio', 'endometrio', 1),
+        'anexo_derecho' => $valor('ovario_ancho', 'derecho_ancho') . 'x' . $valor('ovario_largo', 'derecho_largo'),
+        'anexo_izquierdo' => $valor('ovario_ancho', 'izquierdo_ancho') . 'x' . $valor('ovario_largo', 'izquierdo_largo'),
+    ];
+}
+
+/** Texto de ayuda con el valor normal de una medida, para el editor. */
+function ayudaMedidasTransvaginalEco(int $edad): array
+{
+    $r = rangosTransvaginalEco($edad);
+    $texto = static fn(string $clave): string => 'v.n. ' . $r[$clave][0] . '–' . $r[$clave][1] . ' mm para ' . $edad . ' años';
+    $ovario = 'v.n. ' . $r['ovario_ancho'][0] . '–' . $r['ovario_ancho'][1] . ' x ' . $r['ovario_largo'][0] . '–' . $r['ovario_largo'][1] . ' mm';
+    return [
+        'diametro_longitudinal' => $texto('longitudinal'),
+        'diametro_transverso' => $texto('transverso'),
+        'diametro_anteroposterior' => $texto('anteroposterior'),
+        'cavidad_uterina' => 'Endometrio v.n. ' . $r['endometrio'][0] . '–' . $r['endometrio'][1] . ' mm según la fase del ciclo',
+        'anexo_derecho' => 'Ovario ' . $ovario,
+        'anexo_izquierdo' => 'Ovario ' . $ovario,
+    ];
 }
 
 function plantillaInformeEco(string $codigo): ?array
@@ -141,11 +257,22 @@ function plantillaInformeEco(string $codigo): ?array
     return $plantilla;
 }
 
-function resultadoPredeterminadoInformeEco(array $plantilla): array
+/**
+ * Valores por defecto del informe. Si la plantilla tiene "generador", las medidas entre
+ * llaves de sus campos ({endometrio}…) se completan para la postulante.
+ * $paciente: ['id' => int, 'edad' => int].
+ */
+function resultadoPredeterminadoInformeEco(array $plantilla, array $paciente = []): array
 {
+    $medidas = [];
+    if (!empty($plantilla['generador'])) {
+        foreach (($plantilla['generador'])($paciente) as $clave => $numero) {
+            $medidas['{' . $clave . '}'] = $numero;
+        }
+    }
     $campos = [];
     foreach ($plantilla['campos'] as $campo) {
-        $campos[$campo['clave']] = $campo['valor'];
+        $campos[$campo['clave']] = strtr($campo['valor'], $medidas);
     }
     return [
         'motivo' => $plantilla['motivo'],
@@ -155,9 +282,9 @@ function resultadoPredeterminadoInformeEco(array $plantilla): array
     ];
 }
 
-function normalizarResultadoInformeEco(array $plantilla, array $resultado): array
+function normalizarResultadoInformeEco(array $plantilla, array $resultado, array $paciente = []): array
 {
-    $predeterminado = resultadoPredeterminadoInformeEco($plantilla);
+    $predeterminado = resultadoPredeterminadoInformeEco($plantilla, $paciente);
     $normalizado = [
         'motivo' => textoInformeEco($resultado['motivo'] ?? $predeterminado['motivo'], 500),
         'introduccion' => textoInformeEco($resultado['introduccion'] ?? $predeterminado['introduccion'], 5000),
