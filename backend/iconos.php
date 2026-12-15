@@ -38,6 +38,7 @@ function catalogoIconos(): array
         'menu' => '<path d="M4 6h16M4 12h16M4 18h10"/>',
         'grafico' => '<path d="M4 20V4"/><path d="M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/>',
         'dinero' => '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',
+        'recibo' => '<path d="M5 3h14v18l-2.3-1.6L14.3 21 12 19.4 9.7 21l-2.4-1.6L5 21z"/><path d="M14.4 8.4c-.4-.8-1.3-1.3-2.4-1.3-1.4 0-2.4.8-2.4 1.8 0 2.5 4.8 1.3 4.8 3.8 0 1-1 1.8-2.4 1.8-1.1 0-2-.5-2.4-1.3"/><path d="M12 5.6v1.5M12 14.5V16"/>',
     ];
 }
 

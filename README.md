@@ -71,6 +71,28 @@ una única transacción. Los listados de postulantes se exportan a Excel o PDF e
 versión básica, con comisión de gestión o con ganancia de la clínica, incluyendo
 el logo institucional.
 
+## Recibos de postulantes
+
+La migración `V54` incorpora **POSTULANTES > RECIBOS** (`recibos.php`), debajo
+de POSTULANTES. Cada cobro (los pagos de una inscripción registrados en el mismo
+momento, aunque usen varios métodos) genera un recibo con numeración correlativa
+única. Los pagos cargados desde POSTULANTES reciben su número la primera vez que
+se imprimen; los registrados desde RECIBOS lo reciben al guardarse. El total, los
+pagos anteriores y el saldo se calculan siempre desde `postulantes_pago`, por lo
+que el historial muestra cada abono parcial hasta cancelar la deuda.
+
+La descripción se elige desde un select de plantillas
+(`postulantes_recibo_descripcion`) y admite los comodines `{ESCUELA}` y
+`{ARREADOR}`; la predeterminada es `ESTUDIOS MEDICOS - {ESCUELA} - {ARREADOR}`.
+Desde la misma pantalla se pueden crear, predeterminar o quitar plantillas. El
+texto resuelto se guarda en el recibo al imprimirlo.
+
+El PDF (`reportes/recibos.php`) usa hoja oficio con 4 recibos por página y línea
+de corte, para uno, varios o todos los postulantes filtrados. Cada recibo
+distingue la fecha de impresión, la fecha del estudio médico y la fecha de pago.
+Registrar cobros requiere el permiso `pacientes.editar`; imprimir, el permiso
+`reportes.recibos.imprimir`.
+
 ## Permisos de POSTULANTES e iconos
 
 La migración `V34` renombra el área heredada `informes` a `postulantes`: los
