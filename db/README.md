@@ -244,8 +244,13 @@ agrega `reportes.certificados.editar`.
 
 Los textos están en `backend/informes_certificados_service.php` (modelos de
 `doc/certificados feos pero con formatos.docx` y `doc/informe ginecologia.docx`) y el diseño, igual
-para todos, en `reportes/certificados_html.php`. Para imprimir el nombre y el registro de un
-especialista se completa `firma` en su plantilla; sin nombre sale la línea para firmar y sellar.
+para todos, en `reportes/certificados_html.php`.
+
+La migración `V56` agrega los profesionales que firman (`certificados_profesionales`: nombre y R.P.)
+y el predeterminado de cada certificado (`certificados_profesionales_predeterminados`). Se eligen en el
+cuadro de impresión y se administran ahí mismo con el permiso `reportes.certificados.editar`; sin
+profesional sale la línea para firmar y sellar. Desde **INFORMES OJO** la certificación oftalmológica
+sale con el predeterminado.
 
 La tabla `postulantes_informes_certificados` guarda solo lo que se modificó: si el texto queda igual
 a la plantilla no hay registro. El texto admite párrafos, listas, negrita, cursiva, subrayado y

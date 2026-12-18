@@ -3,6 +3,7 @@
 /*
  * PDF de certificados y evaluaciones por especialidad. Recibe uno o varios postulantes (id / ids[])
  * y uno o varios certificados[]; a cada postulante se le imprimen solo los que le corresponden por sexo.
+ * profesionales[CERTIFICADO] es quién firma (vacío: solo la línea); si no llega, firma el predeterminado.
  */
 
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
@@ -10,6 +11,7 @@ require_once __DIR__ . '/../mpdf/vendor/autoload.php';
 require_once __DIR__ . '/../backend/conexion.php';
 require_once __DIR__ . '/../backend/seguridad.php';
 require_once __DIR__ . '/../backend/informes_certificados_service.php';
+require_once __DIR__ . '/../backend/certificados_profesionales_service.php';
 require_once __DIR__ . '/membrete_clinica.php';
 require_once __DIR__ . '/certificados_html.php';
 
@@ -42,6 +44,18 @@ $guardados = certificadosGuardados(
     array_map(static fn(array $paciente): int => (int) $paciente['id_paciente'], $pacientes)
 );
 
+$elegidos = is_array($_POST['profesionales'] ?? null) ? $_POST['profesionales'] : [];
+$profesionales = profesionalesCertificados($conexion);
+$firmantes = [];
+try {
+    foreach (array_keys($plantillas) as $codigo) {
+        $elegido = is_scalar($elegidos[$codigo] ?? null) ? trim((string) $elegidos[$codigo]) : null;
+        $firmantes[$codigo] = profesionalFirmante($profesionales, $codigo, $elegido);
+    }
+} catch (InvalidArgumentException $e) {
+    exit(htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8'));
+}
+
 $mpdf = new \Mpdf\Mpdf(configurarFuentesInforme([
     'mode' => 'utf-8',
     'format' => 'A4',
@@ -63,7 +77,7 @@ foreach ($pacientes as $paciente) {
         if (!certificadoAplicaAlSexo($plantilla, $paciente['sexo'])) continue;
         if ($impresos++ > 0) $mpdf->AddPage();
         $resultado = resultadoCertificado($plantilla, $guardados[(int) $paciente['id_paciente']][$codigo] ?? [], $paciente);
-        $mpdf->WriteHTML(certificadoHtml($plantilla, $paciente, $resultado, $membrete));
+        $mpdf->WriteHTML(certificadoHtml($plantilla, $paciente, $resultado, $firmantes[$codigo], $membrete));
     }
 }
 if ($impresos === 0) exit('Los certificados elegidos no corresponden al sexo de los postulantes.');

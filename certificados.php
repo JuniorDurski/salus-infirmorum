@@ -1,6 +1,7 @@
 <?php
 include 'conexion.php';
 require_once __DIR__ . '/backend/informes_certificados_service.php';
+require_once __DIR__ . '/backend/certificados_profesionales_service.php';
 $usuarioAutenticado = requerirAutenticacion($conexion, 'reportes.certificados.imprimir');
 $puedeEditarCertificados = tienePermiso($usuarioAutenticado, 'reportes.certificados.editar');
 $catalogoCertificados = [];
@@ -12,7 +13,7 @@ include 'menu.php';
 ?>
 
 <style>
-.cert-print-modal { width: min(560px, calc(100vw - 30px)); }
+.cert-print-modal { width: min(760px, calc(100vw - 30px)); }
 /* Los botones van en una sola línea. Si no entran, acomodarBotones() quita «Resultados», después
    los compacta y recién al final los deja bajar de línea. */
 .cert-encabezado > .acciones-impresion { flex: 0 0 auto; flex-wrap: nowrap; max-width: none; margin: 0 0 0 auto; }
@@ -28,8 +29,25 @@ include 'menu.php';
 .cert-encabezado.en-filas > .acciones-impresion { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-start; margin: 0; }
 .cert-encabezado.en-filas #botonesImpresion { flex-wrap: wrap !important; justify-content: flex-start; }
 .cert-opciones { display: grid; gap: 8px; }
-.cert-opciones label { display: flex; align-items: center; gap: 10px; margin: 0; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); cursor: pointer; font-weight: 650; }
-.cert-opciones label:hover { border-color: var(--primary); }
+.cert-opcion { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; gap: 8px 14px; padding: 10px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.cert-opcion.unica { grid-template-columns: 1fr; }
+.cert-opcion > label { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--text); font-weight: 650; }
+.cert-opcion > label:has(input) { cursor: pointer; }
+.cert-firmante { display: flex; gap: 6px; }
+.cert-firmante select { flex: 1 1 auto; min-width: 0; }
+.cert-firmante button { flex-shrink: 0; }
+.cert-profesionales { display: grid; gap: 8px; margin-bottom: 18px; }
+.cert-profesional { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.cert-profesional small { color: var(--muted); }
+.cert-profesional .cert-estado { max-width: none; margin-top: 4px; }
+.cert-form-profesional { padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.cert-form-profesional h3 { margin: 0 0 10px; font-size: .98rem; }
+.cert-form-profesional fieldset { margin: 4px 0 0; padding: 0; border: 0; }
+.cert-form-profesional .form-actions { margin-top: 14px; }
+.cert-form-profesional legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
+.cert-fichas { display: flex; flex-wrap: wrap; gap: 6px; }
+.cert-fichas label { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 6px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); cursor: pointer; font-size: .86rem; font-weight: 650; }
+.cert-fichas label:has(:checked) { border-color: var(--primary); background: var(--primary-soft); }
 .cert-marcar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .cert-marcar p { margin: 0; }
 .cert-editor-modal { width: min(980px, calc(100vw - 30px)); max-height: 94vh; }
@@ -48,7 +66,7 @@ include 'menu.php';
 .cert-texto-rico p { margin: 0 0 12px; }
 .cert-texto-rico ul, .cert-texto-rico ol { margin: 0 0 12px; padding-left: 26px; }
 .cert-estado { display: inline-flex; flex-wrap: wrap; gap: 5px; max-width: 330px; }
-@media (max-width: 700px) { .cert-editor-grid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .cert-editor-grid, .cert-opcion { grid-template-columns: 1fr; } }
 </style>
 
 <div class="page-header">
@@ -97,21 +115,56 @@ include 'menu.php';
 
 <dialog class="modal cert-print-modal" id="modalImpresion">
     <div class="modal-header">
-        <div><span class="eyebrow">Imprimir certificados</span><h2 id="impresionTitulo">Seleccionar certificados</h2></div>
+        <div><span class="eyebrow" id="impresionRotulo">Imprimir certificados</span><h2 id="impresionTitulo">Seleccionar certificados</h2></div>
         <button class="icon-button" type="button" onclick="modalImpresion.close()" aria-label="Cerrar">×</button>
     </div>
     <div class="modal-body">
         <div class="cert-marcar">
-            <p class="help-text">Marque los certificados que desea imprimir.</p>
+            <p class="help-text" id="impresionAyuda"></p>
             <button type="button" class="btn-small btn-secondary" id="btnMarcarTodos" onclick="marcarTodos()">Marcar todos</button>
         </div>
         <div class="cert-opciones" id="opcionesImpresion"></div>
     </div>
     <div class="modal-footer">
+        <?php if ($puedeEditarCertificados): ?>
+        <button class="btn-secondary" type="button" onclick="abrirProfesionales()" style="margin-right:auto">Administrar profesionales</button>
+        <?php endif; ?>
         <button class="btn-secondary" type="button" onclick="modalImpresion.close()">Cancelar</button>
-        <button type="button" onclick="imprimirSeleccion()">Imprimir</button>
+        <button type="button" class="btn-print" onclick="imprimirSeleccion()">Imprimir</button>
     </div>
 </dialog>
+
+<?php if ($puedeEditarCertificados): ?>
+<dialog class="modal cert-print-modal" id="modalProfesionales">
+    <div class="modal-header">
+        <div><span class="eyebrow">Certificados</span><h2>Profesionales que firman</h2></div>
+        <button class="icon-button" type="button" onclick="modalProfesionales.close()" aria-label="Cerrar">×</button>
+    </div>
+    <div class="modal-body">
+        <div class="cert-profesionales" id="listaProfesionales"></div>
+        <form id="frmProfesional" class="cert-form-profesional" autocomplete="off">
+            <h3 id="profesionalFormTitulo">Nuevo profesional</h3>
+            <div class="cert-editor-grid">
+                <div class="campo"><label for="profesionalNombre">Nombre completo</label><input id="profesionalNombre" maxlength="<?= LARGO_MAXIMO_NOMBRE_PROFESIONAL ?>" placeholder="Ej.: Dr. Nombre Apellido" required></div>
+                <div class="campo"><label for="profesionalRegistro">Registro profesional (R.P.)</label><input id="profesionalRegistro" maxlength="<?= LARGO_MAXIMO_REGISTRO_PROFESIONAL ?>" placeholder="Ej.: 12345" required></div>
+            </div>
+            <fieldset>
+                <legend>Predeterminado para</legend>
+                <div class="cert-fichas" id="profesionalPredeterminado">
+                    <?php foreach ($catalogoCertificados as $certificado): ?>
+                    <label><input type="checkbox" value="<?= $certificado['codigo'] ?>"><?= htmlspecialchars($certificado['corto'], ENT_QUOTES, 'UTF-8') ?></label>
+                    <?php endforeach; ?>
+                </div>
+            </fieldset>
+            <div class="form-actions">
+                <button type="button" class="btn-secondary" id="btnCancelarProfesional" hidden>Cancelar edición</button>
+                <button type="submit" id="btnGuardarProfesional">Agregar profesional</button>
+            </div>
+        </form>
+    </div>
+    <div class="modal-footer"><button class="btn-secondary" type="button" onclick="modalProfesionales.close()">Cerrar</button></div>
+</dialog>
+<?php endif; ?>
 
 <dialog class="modal cert-editor-modal" id="modalEditor">
     <form id="frmCertificado" class="modal-form">
@@ -145,7 +198,7 @@ include 'menu.php';
                         </div>
                         <div class="cert-texto-rico" id="textoRico" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="etiquetaTexto" spellcheck="true" lang="es"></div>
                     </div>
-                    <p class="help-text">El membrete, los datos del postulante y la firma se agregan solos al imprimir.</p>
+                    <p class="help-text">El membrete, los datos del postulante y la firma se agregan solos. El profesional se elige al imprimir.</p>
                 </div>
             </div>
         </div>
@@ -160,16 +213,17 @@ include 'menu.php';
 <script>
 const puedeEditar = <?= $puedeEditarCertificados ? 'true' : 'false' ?>;
 const CATALOGO = <?= json_encode($catalogoCertificados, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+let profesionales = <?= json_encode(profesionalesCertificados($conexion), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 const NOMBRES = Object.fromEntries(CATALOGO.map(certificado => [certificado.codigo, certificado.nombre]));
 let postulantes = [];
 let editados = {};
-let idImpresion = null;
+let impresion = null; // { ids, certificados, unico, firmas: {certificado: id elegido a mano} }
 let editor = null; // { id, certificados, actual, inicial }
 
 // Los avisos van dentro del cuadro abierto: si no, quedan tapados por el fondo del modal.
 function avisar(mensaje, tipo = 'ok') {
     Salus.toast(mensaje, tipo);
-    (document.querySelector('dialog[open]') || document.body).appendChild(document.querySelector('.toast-region'));
+    ([...document.querySelectorAll('dialog[open]')].pop() || document.body).appendChild(document.querySelector('.toast-region'));
 }
 
 // Prueba de lo más cómodo a lo más apretado hasta que los botones entren en una línea.
@@ -256,23 +310,90 @@ function correspondeCertificado(certificado, postulante) {
 // Un botón por certificado: a quienes no les corresponde por sexo se los omite.
 function imprimirTodos(codigo) {
     const certificado = CATALOGO.find(item => item.codigo === codigo);
-    const compatibles = postulantes.filter(postulante => correspondeCertificado(certificado, postulante));
-    enviarImpresion(compatibles.map(postulante => Number(postulante.id_postulante)), [codigo]);
+    const ids = postulantes.filter(postulante => correspondeCertificado(certificado, postulante)).map(postulante => Number(postulante.id_postulante));
+    if (!ids.length) {
+        avisar('No hay postulantes para imprimir.', 'error');
+        return;
+    }
+    impresionRotulo.textContent = `Imprimir todos · ${ids.length} postulante(s)`;
+    impresionTitulo.textContent = certificado.nombre;
+    impresionAyuda.textContent = 'Elija el profesional que firma.';
+    mostrarImpresion({ ids, certificados: [certificado], unico: true, firmas: {} });
 }
 
 function abrirImpresion(id) {
     const postulante = postulantes.find(item => Number(item.id_postulante) === id);
     if (!postulante) return;
-    idImpresion = id;
+    impresionRotulo.textContent = 'Imprimir certificados';
     impresionTitulo.textContent = Salus.ordenNombre(postulante);
-    opcionesImpresion.innerHTML = CATALOGO.filter(certificado => correspondeCertificado(certificado, postulante)).map(certificado =>
-        `<label><input type="checkbox" value="${certificado.codigo}"><span>${Salus.escape(certificado.nombre)}</span></label>`
-    ).join('');
+    impresionAyuda.textContent = 'Marque los certificados y elija el profesional que firma cada uno.';
+    mostrarImpresion({
+        ids: [id],
+        certificados: CATALOGO.filter(certificado => correspondeCertificado(certificado, postulante)),
+        unico: false,
+        firmas: {},
+    });
+}
+
+function mostrarImpresion(datos) {
+    impresion = datos;
+    btnMarcarTodos.hidden = datos.unico;
+    opcionesImpresion.innerHTML = datos.certificados.map(({codigo, nombre}) => `<div class="cert-opcion${datos.unico ? ' unica' : ''}" data-certificado="${codigo}">
+        ${datos.unico
+            ? `<label for="firmante_${codigo}">Profesional</label>`
+            : `<label><input type="checkbox" value="${codigo}"><span>${Salus.escape(nombre)}</span></label>`}
+        <div class="cert-firmante">
+            <select id="firmante_${codigo}" aria-label="Profesional que firma: ${Salus.escape(nombre)}"></select>
+            ${puedeEditar ? '<button type="button" class="btn-small btn-secondary" data-predeterminar hidden>Predeterminar</button>' : ''}
+        </div>
+    </div>`).join('');
+    pintarFirmantes();
     actualizarMarcarTodos();
     modalImpresion.showModal();
 }
 
-function casillasImpresion() { return [...opcionesImpresion.querySelectorAll('input')]; }
+function idPredeterminado(codigo) {
+    return String(profesionales.find(profesional => profesional.predeterminado_en.includes(codigo))?.id ?? '');
+}
+
+// Cada certificado propone su predeterminado, salvo que se haya elegido otro a mano.
+function pintarFirmantes() {
+    if (!impresion) return;
+    opcionesImpresion.querySelectorAll('[data-certificado]').forEach(fila => {
+        const codigo = fila.dataset.certificado;
+        const predeterminado = idPredeterminado(codigo);
+        const elegido = impresion.firmas[codigo];
+        const vigente = elegido === '' || profesionales.some(profesional => String(profesional.id) === elegido);
+        const select = fila.querySelector('select');
+        select.innerHTML = '<option value="">Sin nombre: línea para firma y sello</option>' + profesionales.map(profesional =>
+            `<option value="${profesional.id}">${Salus.escape(profesional.nombre)} · R.P. ${Salus.escape(profesional.registro)}${String(profesional.id) === predeterminado ? ' (predeterminado)' : ''}</option>`
+        ).join('');
+        select.value = elegido !== undefined && vigente ? elegido : predeterminado;
+        const boton = fila.querySelector('[data-predeterminar]');
+        if (boton) boton.hidden = select.value === predeterminado;
+    });
+}
+
+opcionesImpresion.addEventListener('change', event => {
+    const fila = event.target.closest('[data-certificado]');
+    if (event.target.matches('select')) {
+        impresion.firmas[fila.dataset.certificado] = event.target.value;
+        const casilla = fila.querySelector('input');
+        if (casilla) casilla.checked = true;
+        pintarFirmantes();
+    }
+    actualizarMarcarTodos();
+});
+
+opcionesImpresion.addEventListener('click', event => {
+    if (!event.target.matches('[data-predeterminar]')) return;
+    const fila = event.target.closest('[data-certificado]');
+    const id = fila.querySelector('select').value;
+    operarProfesional('predeterminar_profesional', { certificado: fila.dataset.certificado, id },
+        `${NOMBRES[fila.dataset.certificado]}: ${id ? 'profesional predeterminado actualizado' : 'queda sin profesional predeterminado'}.`);
+});
+
+function casillasImpresion() { return [...opcionesImpresion.querySelectorAll('input[type="checkbox"]')]; }
 
 function actualizarMarcarTodos() {
     btnMarcarTodos.textContent = casillasImpresion().every(casilla => casilla.checked) ? 'Desmarcar todos' : 'Marcar todos';
@@ -285,20 +406,18 @@ function marcarTodos() {
 }
 
 function imprimirSeleccion() {
-    const certificados = casillasImpresion().filter(casilla => casilla.checked).map(casilla => casilla.value);
+    const certificados = impresion.unico
+        ? impresion.certificados.map(certificado => certificado.codigo)
+        : casillasImpresion().filter(casilla => casilla.checked).map(casilla => casilla.value);
     if (!certificados.length) {
         avisar('Marque al menos un certificado.', 'error');
         return;
     }
-    enviarImpresion([idImpresion], certificados);
+    enviarImpresion(impresion.ids, certificados);
     modalImpresion.close();
 }
 
 function enviarImpresion(ids, certificados) {
-    if (!ids.length) {
-        avisar('No hay postulantes para imprimir.', 'error');
-        return;
-    }
     const form = document.createElement('form');
     form.method = 'POST';
     form.action = 'reportes/informe_certificados.php';
@@ -311,13 +430,98 @@ function enviarImpresion(ids, certificados) {
         form.appendChild(input);
     };
     ids.forEach(id => agregar('ids[]', id));
-    certificados.forEach(codigo => agregar('certificados[]', codigo));
+    certificados.forEach(codigo => {
+        agregar('certificados[]', codigo);
+        agregar(`profesionales[${codigo}]`, document.getElementById('firmante_' + codigo).value);
+    });
     document.body.appendChild(form);
     form.submit();
     form.remove();
 }
 
-opcionesImpresion.addEventListener('change', actualizarMarcarTodos);
+/* ---------- Profesionales que firman ---------- */
+
+async function operarProfesional(operacion, datos, mensaje) {
+    try {
+        const respuesta = await Salus.json('backend/informesCertificadosDAO.php?q=' + operacion, { method: 'POST', body: Salus.form(datos) });
+        profesionales = respuesta.profesionales;
+        pintarFirmantes();
+        pintarProfesionales();
+        avisar(mensaje);
+        return respuesta;
+    } catch (error) {
+        avisar(error.message, 'error');
+        return null;
+    }
+}
+
+<?php if ($puedeEditarCertificados): ?>
+let idProfesional = 0; // El que se está editando; 0 = nuevo.
+
+function abrirProfesionales() {
+    pintarProfesionales();
+    editarProfesional();
+    modalProfesionales.showModal();
+}
+
+function pintarProfesionales() {
+    const cortos = Object.fromEntries(CATALOGO.map(certificado => [certificado.codigo, certificado.corto]));
+    listaProfesionales.innerHTML = profesionales.map(({id, nombre, registro, predeterminado_en}) => `<div class="cert-profesional">
+        <div>
+            <strong>${Salus.escape(nombre)}</strong> <small>R.P. ${Salus.escape(registro)}</small>
+            ${predeterminado_en.length ? `<br><span class="cert-estado">${predeterminado_en.map(codigo => `<span class="badge badge-success">${Salus.escape(cortos[codigo] || codigo)}</span>`).join('')}</span>` : ''}
+        </div>
+        <div class="table-actions">
+            <button type="button" class="btn-small btn-secondary" data-editar="${id}">Editar</button>
+            <button type="button" class="btn-small btn-danger" data-quitar="${id}">Quitar</button>
+        </div>
+    </div>`).join('') || '<p class="empty-state">Todavía no hay profesionales. Agregue el primero.</p>';
+}
+
+// Sin id prepara el alta. Si se vino de un certificado que no tiene predeterminado, lo propone.
+function editarProfesional(id = 0) {
+    const profesional = profesionales.find(item => item.id === id);
+    idProfesional = profesional ? id : 0;
+    const unico = impresion?.unico ? impresion.certificados[0].codigo : null;
+    const marcados = profesional ? profesional.predeterminado_en : (unico && !idPredeterminado(unico) ? [unico] : []);
+    profesionalNombre.value = profesional?.nombre ?? '';
+    profesionalRegistro.value = profesional?.registro ?? '';
+    profesionalPredeterminado.querySelectorAll('input').forEach(casilla => { casilla.checked = marcados.includes(casilla.value); });
+    profesionalFormTitulo.textContent = profesional ? 'Editar profesional' : 'Nuevo profesional';
+    btnGuardarProfesional.textContent = profesional ? 'Guardar cambios' : 'Agregar profesional';
+    btnCancelarProfesional.hidden = !profesional;
+    if (profesional) profesionalNombre.focus();
+}
+
+btnCancelarProfesional.addEventListener('click', () => editarProfesional());
+
+listaProfesionales.addEventListener('click', async event => {
+    const { editar, quitar } = event.target.dataset;
+    if (editar) editarProfesional(Number(editar));
+    if (!quitar) return;
+    const profesional = profesionales.find(item => item.id === Number(quitar));
+    if (!confirm(`¿Quitar a ${profesional.nombre} de los profesionales que firman?`)) return;
+    if (await operarProfesional('quitar_profesional', { id: quitar }, 'Profesional quitado.')) editarProfesional();
+});
+
+frmProfesional.addEventListener('submit', async event => {
+    event.preventDefault();
+    const nuevo = !idProfesional;
+    const respuesta = await operarProfesional('guardar_profesional', {
+        id: idProfesional,
+        nombre: profesionalNombre.value,
+        registro: profesionalRegistro.value,
+        predeterminado_en: JSON.stringify([...profesionalPredeterminado.querySelectorAll('input:checked')].map(casilla => casilla.value)),
+    }, nuevo ? 'Profesional agregado.' : 'Profesional actualizado.');
+    if (!respuesta) return;
+    // El recién agregado queda elegido para el certificado que se está por imprimir.
+    if (nuevo && impresion?.unico) {
+        impresion.firmas[impresion.certificados[0].codigo] = String(respuesta.id);
+        pintarFirmantes();
+    }
+    editarProfesional();
+});
+<?php endif; ?>
 
 /* ---------- Editor ---------- */
 

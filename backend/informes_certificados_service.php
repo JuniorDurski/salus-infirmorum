@@ -3,7 +3,8 @@
 /*
  * Certificados y evaluaciones por especialidad (modelos de doc/certificados feos pero con formatos.docx
  * y doc/informe ginecologia.docx). El membrete, los datos del postulante y la firma son iguales en
- * todos: acá solo está el texto propio de cada uno.
+ * todos: acá solo está el texto propio de cada uno. Los profesionales que firman están en
+ * certificados_profesionales_service.php.
  */
 
 const LARGO_MAXIMO_TEXTO_CERTIFICADO = 20000;
@@ -15,7 +16,7 @@ const LARGO_MAXIMO_TEXTO_CERTIFICADO = 20000;
  * "texto" es HTML con estos comodines, que se resuelven según el postulante:
  * {el} {El} {del} {o} (concordancia con el sexo) y {fecha} (fecha del estudio).
  * "variantes" cambia el texto según una opción que elige el profesional.
- * "firma": sin nombre se imprime solo la línea para firmar y sellar.
+ * "especialidad" va en la firma, debajo del profesional que se elige al imprimir.
  */
 function plantillasCertificados(): array
 {
@@ -56,7 +57,7 @@ function plantillasCertificados(): array
                 . '<p>Ante la evaluación y exploración física se descarta patología ginecológica. La paciente, en el momento de la inspección, goza de buena salud; al examen clínico ginecológico no presenta impedimento alguno, salvo existiese patología no detectable por evaluación clínica.</p>'
                 . '<p><strong>La paciente no cuenta con contraindicaciones para realizar actividades físicas.</strong></p>'
                 . '<p><strong>Sin conducta al momento de la evaluación.</strong></p>',
-            'firma' => ['especialidad' => 'Ginecología'],
+            'especialidad' => 'Ginecología',
         ],
         'UROLOGICA' => [
             'nombre' => 'Certificación Urológica',
@@ -75,21 +76,21 @@ function plantillasCertificados(): array
                     'texto' => $urologia('derecho', 'izquierdo'),
                 ],
             ],
-            'firma' => ['especialidad' => 'Urología'],
+            'especialidad' => 'Urología',
         ],
         'OFTALMOLOGICA' => [
             'nombre' => 'Certificación Oftalmológica',
             'corto' => 'Oftalmológica',
             'texto' => '<p>Se certifica que {el} paciente ha sido evaluad{o} en consulta oftalmológica completa en esta fecha, con la siguiente conclusión:</p>'
                 . '<p>Los hallazgos obtenidos en la evaluación oftalmológica no evidencian alteraciones funcionales ni estructurales en el sistema visual. La agudeza visual, la integridad del segmento anterior, la presión intraocular y el fondo de ojo se encuentran dentro de los parámetros fisiológicos normales. No se identificaron signos de ametropías significativas, patologías retinianas, alteraciones del nervio óptico ni otras condiciones que comprometan la salud visual {del} paciente en la fecha de la evaluación.</p>',
-            'firma' => ['especialidad' => 'Oftalmología'],
+            'especialidad' => 'Oftalmología',
         ],
         'TRAUMATOLOGIA' => [
             'nombre' => 'Certificación por Traumatología',
             'corto' => 'Traumatología',
             'texto' => '<p>Por la presente, certifico que {el} paciente fue examinad{o} por mí en fecha <strong>{fecha}</strong> y que, al momento de la evaluación clínica traumatológica, goza de buena salud física y mental, pudiendo realizar actividades físicas, formativas o recreativas sin limitaciones por motivos de salud, según edad y nivel de aptitud física.</p>'
                 . '<p>Se expide el presente certificado a pedido {del} interesad{o}.</p>',
-            'firma' => ['especialidad' => 'Traumatología'],
+            'especialidad' => 'Traumatología',
         ],
         'PEDIATRIA' => [
             'nombre' => 'Evaluación por Pediatría',
@@ -97,14 +98,14 @@ function plantillasCertificados(): array
             'texto' => '<p>Paciente sin antecedente de patología de base conocido.</p>'
                 . '<p>Al examen clínico pediátrico no presenta impedimento alguno, salvo existiese patología no detectable por evaluación clínica, para ejecutar actividad física, formativa y recreativa, según edad y nivel de aptitud física.</p>'
                 . '<p>Se expide el certificado a pedido {del} interesad{o}.</p>',
-            'firma' => ['especialidad' => 'Pediatría'],
+            'especialidad' => 'Pediatría',
         ],
         'OTORRINOLARINGOLOGIA' => [
             'nombre' => 'Evaluación por Otorrinolaringología',
             'corto' => 'Otorrinolaringología',
             'texto' => '<p>Al momento de la evaluación, {el} paciente no presenta alteraciones otorrinolaringológicas y, al estudio de audiometría, se remite un resultado normal: umbrales auditivos dentro de los parámetros de la normalidad en ambos oídos.</p>'
                 . '<p><strong>{El} paciente es apt{o} para realizar actividades habituales.</strong></p>',
-            'firma' => ['especialidad' => 'Otorrinolaringología'],
+            'especialidad' => 'Otorrinolaringología',
         ],
         'DERMATOLOGIA' => [
             'nombre' => 'Evaluación por Dermatología',
@@ -113,7 +114,7 @@ function plantillasCertificados(): array
                 . '<p>Se concluye que {el} paciente no presenta evidencia clínica de patología dermatológica en el momento de la evaluación.</p>'
                 . '<p>Este certificado se expide a solicitud {del} interesad{o} para los fines que estime convenientes.</p>'
                 . '<p><strong>Obs.:</strong> ………………………………………………………………………………</p>',
-            'firma' => ['especialidad' => 'Dermatología'],
+            'especialidad' => 'Dermatología',
         ],
         'CARDIOLOGIA' => [
             'nombre' => 'Evaluación por Cardiología',
@@ -121,8 +122,7 @@ function plantillasCertificados(): array
             'texto' => '<p>Paciente sin antecedente de patología de base; actualmente, en la inspección médica no se constatan signos ni síntomas de enfermedades no transmisibles ni de enfermedades infectocontagiosas.</p>'
                 . '<ul><li>Electrocardiograma normal para la edad.</li><li>Ecocardiograma normal.</li><li>Ergometría con buena capacidad física.</li></ul>'
                 . '<p><strong>{El} mism{o} no presenta contraindicaciones para la realización de actividades físicas y deportivas.</strong></p>',
-            // La misma firma que los informes CARDIO.
-            'firma' => ['nombre' => 'Dr. Alfredo Meza', 'especialidad' => 'Cardiología', 'registro' => 'R.P. 12783'],
+            'especialidad' => 'Cardiología',
         ],
     ];
 }

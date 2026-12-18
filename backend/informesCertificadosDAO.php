@@ -5,6 +5,7 @@ require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/seguridad.php';
 require_once __DIR__ . '/codigos_pacientes.php';
 require_once __DIR__ . '/informes_certificados_service.php';
+require_once __DIR__ . '/certificados_profesionales_service.php';
 
 $identidad = requerirAutenticacion($conexion, 'reportes.certificados.imprimir', true);
 $q = $_GET['q'] ?? '';
@@ -24,6 +25,21 @@ try {
         case 'restablecer':
             exigirEdicionCertificados($identidad);
             restablecerCertificado($conexion);
+            break;
+        case 'profesionales':
+            responderProfesionales($conexion);
+            break;
+        case 'guardar_profesional':
+            exigirEdicionCertificados($identidad);
+            guardarProfesional($conexion, $identidad);
+            break;
+        case 'predeterminar_profesional':
+            exigirEdicionCertificados($identidad);
+            predeterminarProfesional($conexion);
+            break;
+        case 'quitar_profesional':
+            exigirEdicionCertificados($identidad);
+            quitarProfesional($conexion);
             break;
         default:
             responderJson(['status' => 'error', 'mensaje' => 'Operación no válida.'], 400);
@@ -170,4 +186,107 @@ function pacienteCertificado(mysqli $db, int $id): array
     }
     $paciente['id_paciente'] = (int) $paciente['id_paciente'];
     return $paciente;
+}
+
+/* ---------- Profesionales que firman ---------- */
+
+function responderProfesionales(mysqli $db, array $extra = []): void
+{
+    responderJson(['status' => 'ok', 'profesionales' => profesionalesCertificados($db)] + $extra);
+}
+
+/** Alta (sin id) o edición. Los certificados recibidos pasan a tenerlo como predeterminado. */
+function guardarProfesional(mysqli $db, array $identidad): void
+{
+    $id = (int) ($_POST['id'] ?? 0);
+    $nombre = normalizarDatoProfesional($_POST['nombre'] ?? '');
+    $registro = normalizarRegistroProfesional($_POST['registro'] ?? '');
+    if ($nombre === '') responderJson(['status' => 'error', 'mensaje' => 'Escriba el nombre del profesional.'], 400);
+    if (!preg_match('/\d/', $registro)) responderJson(['status' => 'error', 'mensaje' => 'Escriba el número de registro profesional (R.P.).'], 400);
+    if (mb_strlen($nombre, 'UTF-8') > LARGO_MAXIMO_NOMBRE_PROFESIONAL || mb_strlen($registro, 'UTF-8') > LARGO_MAXIMO_REGISTRO_PROFESIONAL) {
+        responderJson(['status' => 'error', 'mensaje' => 'El nombre o el registro profesional es demasiado largo.'], 400);
+    }
+    $certificados = json_decode((string) ($_POST['predeterminado_en'] ?? '[]'), true);
+    $certificados = array_values(array_intersect(array_keys(plantillasCertificados()), is_array($certificados) ? $certificados : []));
+
+    $stmt = $db->prepare('SELECT 1 FROM certificados_profesionales WHERE nombre = ? AND registro = ? AND id_profesional <> ?');
+    $stmt->bind_param('ssi', $nombre, $registro, $id);
+    $stmt->execute();
+    if ($stmt->get_result()->fetch_row() !== null) {
+        responderJson(['status' => 'error', 'mensaje' => 'Ese profesional ya está cargado.'], 422);
+    }
+
+    $actor = (int) $identidad['id_usuario'];
+    $db->begin_transaction();
+    try {
+        if ($id > 0) {
+            exigirProfesional($db, $id);
+            $stmt = $db->prepare('UPDATE certificados_profesionales SET nombre = ?, registro = ?, actualizado_por = ? WHERE id_profesional = ?');
+            $stmt->bind_param('ssii', $nombre, $registro, $actor, $id);
+            $stmt->execute();
+        } else {
+            $stmt = $db->prepare('INSERT INTO certificados_profesionales (nombre, registro, actualizado_por) VALUES (?, ?, ?)');
+            $stmt->bind_param('ssi', $nombre, $registro, $actor);
+            $stmt->execute();
+            $id = (int) $db->insert_id;
+        }
+        $stmt = $db->prepare('DELETE FROM certificados_profesionales_predeterminados WHERE id_profesional = ?');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        foreach ($certificados as $certificado) marcarProfesionalPredeterminado($db, $certificado, $id);
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollback();
+        throw $e;
+    }
+    responderProfesionales($db, ['id' => $id]);
+}
+
+/** Deja al profesional como predeterminado de un certificado; sin profesional, le saca el que tenía. */
+function predeterminarProfesional(mysqli $db): void
+{
+    $certificado = (string) ($_POST['certificado'] ?? '');
+    if (!isset(plantillasCertificados()[$certificado])) {
+        responderJson(['status' => 'error', 'mensaje' => 'El certificado no es válido.'], 400);
+    }
+    $id = (int) ($_POST['id'] ?? 0);
+    if ($id > 0) {
+        exigirProfesional($db, $id);
+        marcarProfesionalPredeterminado($db, $certificado, $id);
+    } else {
+        $stmt = $db->prepare('DELETE FROM certificados_profesionales_predeterminados WHERE certificado = ?');
+        $stmt->bind_param('s', $certificado);
+        $stmt->execute();
+    }
+    responderProfesionales($db);
+}
+
+function quitarProfesional(mysqli $db): void
+{
+    $id = (int) ($_POST['id'] ?? 0);
+    exigirProfesional($db, $id);
+    $stmt = $db->prepare('DELETE FROM certificados_profesionales WHERE id_profesional = ?');
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    responderProfesionales($db);
+}
+
+function marcarProfesionalPredeterminado(mysqli $db, string $certificado, int $id): void
+{
+    $stmt = $db->prepare(
+        'INSERT INTO certificados_profesionales_predeterminados (certificado, id_profesional) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE id_profesional = VALUES(id_profesional)'
+    );
+    $stmt->bind_param('si', $certificado, $id);
+    $stmt->execute();
+}
+
+function exigirProfesional(mysqli $db, int $id): void
+{
+    $stmt = $db->prepare('SELECT 1 FROM certificados_profesionales WHERE id_profesional = ?');
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    if ($stmt->get_result()->fetch_row() === null) {
+        responderJson(['status' => 'error', 'mensaje' => 'El profesional ya no existe.'], 404);
+    }
 }

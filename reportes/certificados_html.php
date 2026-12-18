@@ -19,7 +19,8 @@ function estilosCertificados(): string
     </style>';
 }
 
-function certificadoHtml(array $plantilla, array $paciente, array $resultado, string $membrete): string
+/** $firmante: profesional elegido al imprimir, o null para dejar la línea de firma y sello. */
+function certificadoHtml(array $plantilla, array $paciente, array $resultado, ?array $firmante, string $membrete): string
 {
     return $membrete
         . '<p class="cert-fecha">Fecha del estudio: <strong>' . certificadoEscapar($paciente['fecha']) . '</strong></p>'
@@ -27,7 +28,7 @@ function certificadoHtml(array $plantilla, array $paciente, array $resultado, st
         . datosPostulanteCertificadoHtml($paciente)
         // El texto ya viene saneado por resultadoCertificado().
         . '<div class="cert-texto">' . $resultado['texto'] . '</div>'
-        . firmaCertificadoHtml($plantilla['firma']);
+        . firmaCertificadoHtml($firmante, $plantilla['especialidad']);
 }
 
 /**
@@ -59,15 +60,15 @@ function datosPostulanteCertificadoHtml(array $paciente): string
     return $html . '</table>';
 }
 
-/** Firma centrada: línea, profesional si está definido, especialidad y registro. */
-function firmaCertificadoHtml(array $firma): string
+/** Firma centrada: línea, profesional elegido, especialidad y registro. */
+function firmaCertificadoHtml(?array $firmante, string $especialidad): string
 {
-    $lineas = ($firma['nombre'] ?? '') === ''
-        ? ['<strong>Firma y sello del profesional</strong>', certificadoEscapar($firma['especialidad'])]
+    $lineas = $firmante === null
+        ? ['<strong>Firma y sello del profesional</strong>', certificadoEscapar($especialidad)]
         : [
-            '<span style="font-size:12pt; font-weight:bold;">' . certificadoEscapar($firma['nombre']) . '</span>',
-            certificadoEscapar($firma['especialidad']),
-            certificadoEscapar($firma['registro']),
+            '<span style="font-size:12pt; font-weight:bold;">' . certificadoEscapar($firmante['nombre']) . '</span>',
+            certificadoEscapar($especialidad),
+            'R.P. ' . certificadoEscapar($firmante['registro']),
         ];
     return '<div style="page-break-inside:avoid;"><p class="cert-atte">Atte.</p>'
         . '<table style="border-collapse:collapse; margin-top:28mm; width:100%;"><tr><td>&nbsp;</td>'
