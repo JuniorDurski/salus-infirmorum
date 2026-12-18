@@ -46,6 +46,8 @@ foreach ($pacientes as $index => $p) {
     =========================== */
     include 'asignacion_valor.php';
 
+    $hba1c = valorHbA1c();
+
     /* ===========================
        EXÁMENES APLICADOS A CADA PACIENTE
     =========================== */
@@ -100,7 +102,8 @@ foreach ($pacientes as $index => $p) {
                 ["ACIDO URICO",         $au, "", "H: 2,5 - 6,0 M: 1,5 - 5,0"],
                 ["GOT (AST) CINETICO",  $got, "U/L", "H: hasta 42 <br>M: hasta 32<br>"],
                 ["GPT (ALT) CINETICO",  $gpt, "U/L", "H: hasta 42 <br>M: hasta 32<br>"],
-                ["FOSFATASA ALCALINA",  $fa, "U/L", "Adultos: 65 - 300 Niños: hasta 645"]
+                ["FOSFATASA ALCALINA",  $fa, "U/L", "Adultos: 65 - 300 Niños: hasta 645"],
+                ["HEMOGLOBINA GLICADA", $hba1c, "%", "BUEN CONTROL: HASTA 6.3% <br>MAL CONTROL: MAYOR A 7% <br>NO DIABETICO: MENOR A 3%."]
             ],
             "PERFIL LIPIDICO" => [
                 ["COLESTEROL",          $col, "mg/dl", "Deseable: menor a 190, <br>riesgo medio: 190 -239, <br>riesgo alto: > 239"],
@@ -186,6 +189,7 @@ foreach ($pacientes as $index => $p) {
                 ["ANTICUERPOS ANTIDNA", "NEGATIVO: Inferior a 20 UI/mL", 
                     "UI/mL", "NEGATIVO: Inferior a 20 UI/mL"],
 
+                ["ASTO - ANTIESTREPTOLISINA, SANGRE", "INFERIOR A 200 U/ml", "UI/ml", "INFERIOR A 200 U/ml"],
                 ["PCR Proteina C Reactiva - sangre", "Inferior a 6 mg/L", 
                     "mg/L", "Inferior a 6 mg/L <br>METODO: Aglutinacion de latex"],
 
