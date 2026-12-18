@@ -250,7 +250,8 @@ La migración `V56` agrega los profesionales que firman (`certificados_profesion
 y el predeterminado de cada certificado (`certificados_profesionales_predeterminados`). Se eligen en el
 cuadro de impresión y se administran ahí mismo con el permiso `reportes.certificados.editar`; sin
 profesional sale la línea para firmar y sellar. Desde **INFORMES OJO** la certificación oftalmológica
-sale con el predeterminado.
+sale con el predeterminado. La migración `V57` carga los profesionales de los sellos y ubica
+**CERTIFICADOS** debajo de **RECIBOS** en el menú.
 
 La tabla `postulantes_informes_certificados` guarda solo lo que se modificó: si el texto queda igual
 a la plantilla no hay registro. El texto admite párrafos, listas, negrita, cursiva, subrayado y
