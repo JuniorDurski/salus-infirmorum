@@ -19,6 +19,21 @@ if ($id === null && empty($ids)) {
     include __DIR__ . '/../backend/header_pacientes.php';
 
 /* ===========================
+   FECHA ELEGIDA AL IMPRIMIR
+   (sin fecha_informe sale la del estudio)
+=========================== */
+$fechaInforme = is_string($_POST['fecha_informe'] ?? null) ? trim($_POST['fecha_informe']) : '';
+if ($fechaInforme !== '') {
+    $fechaElegida = DateTimeImmutable::createFromFormat('!Y-m-d', $fechaInforme);
+    if ($fechaElegida === false || $fechaElegida->format('Y-m-d') !== $fechaInforme) {
+        die('La fecha del informe no es válida');
+    }
+    foreach ($pacientes as $indice => $paciente) {
+        $pacientes[$indice]['fecha'] = $fechaElegida->format('d/m/Y');
+    }
+}
+
+/* ===========================
    CONFIGURAR MPDF
 =========================== */
 $mpdf = new \Mpdf\Mpdf([
