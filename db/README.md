@@ -233,15 +233,25 @@ sin imágenes se imprimen los del modelo de Word (`images/ergometria_trazado_hoj
 y `hoja4.png`). Si el
 registro tiene imágenes, «Restablecer automáticos» vacía los resultados y las conserva.
 
-## Informe GINECO
+## Certificados
 
-La migración `V53` incorpora **POSTULANTES > INFORME GINECO** (`informe_ginecologia.php`),
-con los permisos `reportes.ginecologia.imprimir` y `menu.postulantes.ginecologia`, otorgados a
-ADMIN, PROFESIONAL y al rol `INFO_GINECO_POSTULANTES`. La búsqueda solo lista postulantes
-de sexo femenino. Igual que RX, el informe es de texto fijo (modelo `doc/informe ginecologia.docx`)
-y pasa por el enrutador `reportes/index_ginecologia.php`: hoy todas las escuelas usan
-`reportes/informe_ginecologia.php`; para un diseño propio de una escuela se crea otro archivo
-y se apunta en `$mapaInformes`.
+La migración `V55` convierte **INFORME GINECO** (`V53`) en **POSTULANTES > CERTIFICADOS**
+(`certificados.php`): inspección ginecológica; certificación urológica, oftalmológica y por
+traumatología; y evaluaciones por pediatría, otorrinolaringología, dermatología y cardiología.
+Renombra los permisos, el menú y el rol existentes (`reportes.certificados.imprimir`,
+`menu.postulantes.certificados`, `INFO_CERTIFICADOS_POSTULANTES`), así nadie pierde el acceso, y
+agrega `reportes.certificados.editar`.
+
+Los textos están en `backend/informes_certificados_service.php` (modelos de
+`doc/certificados feos pero con formatos.docx` y `doc/informe ginecologia.docx`) y el diseño, igual
+para todos, en `reportes/certificados_html.php`. Para imprimir el nombre y el registro de un
+especialista se completa `firma` en su plantilla; sin nombre sale la línea para firmar y sellar.
+
+La tabla `postulantes_informes_certificados` guarda solo lo que se modificó: si el texto queda igual
+a la plantilla no hay registro. El texto admite párrafos, listas, negrita, cursiva, subrayado y
+alineación; el servidor descarta cualquier otro HTML. En Urología la opción «Testículos» cambia el
+examen y el texto cuando falta el izquierdo o el derecho. La fecha del estudio se guarda como
+`{fecha}`, por lo que sigue a la del postulante si después se corrige.
 
 ## Catálogos referenciales para nuevas instalaciones
 
