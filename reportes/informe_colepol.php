@@ -133,7 +133,7 @@ foreach ($pacientes as $index => $p) {
         "SEROLOGIA" => [
             "" => [
                 ["HIV<br>
-                METODO: Inmunoensayo Enzimatico HIV 1-2 ( Ag)",   "NO REACTIVO", "", "NO REACTIVO"],
+                METODO: Inmunoensayo Enzimatico HIV 1-2 ( Ag)",   "NO REACTIVO", "", "NO REACTIVO<br>METODO: ELISA"],
                 ["HEPATITIS C",   "NEGATIVO", "", "NEGATIVO"]
             ]
         ],
