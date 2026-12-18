@@ -5,7 +5,7 @@ $usuarioAutenticado = requerirAutenticacion($conexion, 'reportes.certificados.im
 $puedeEditarCertificados = tienePermiso($usuarioAutenticado, 'reportes.certificados.editar');
 $catalogoCertificados = [];
 foreach (plantillasCertificados() as $codigo => $plantilla) {
-    $catalogoCertificados[] = ['codigo' => $codigo, 'nombre' => $plantilla['nombre'], 'sexo' => $plantilla['sexo'] ?? null];
+    $catalogoCertificados[] = ['codigo' => $codigo, 'nombre' => $plantilla['nombre'], 'corto' => $plantilla['corto'], 'sexo' => $plantilla['sexo'] ?? null];
 }
 $tituloPagina = 'Certificados';
 include 'menu.php';
@@ -13,10 +13,23 @@ include 'menu.php';
 
 <style>
 .cert-print-modal { width: min(560px, calc(100vw - 30px)); }
+/* Los botones van en una sola línea. Si no entran, acomodarBotones() quita «Resultados», después
+   los compacta y recién al final los deja bajar de línea. */
+.cert-encabezado > .acciones-impresion { flex: 0 0 auto; flex-wrap: nowrap; max-width: none; margin: 0 0 0 auto; }
+.cert-encabezado, #botonesImpresion { flex-wrap: nowrap !important; }
+.cert-resumen { flex-shrink: 0; white-space: nowrap; }
+#botonesImpresion { display: flex; gap: 6px; }
+#botonesImpresion button { flex-shrink: 0; white-space: nowrap; }
+.cert-encabezado.sin-resumen .cert-resumen { display: none; }
+.cert-encabezado.compacto:not(.en-filas) > .acciones-impresion { gap: 5px; }
+.cert-encabezado.compacto:not(.en-filas) #botonesImpresion { gap: 4px; }
+.cert-encabezado.compacto:not(.en-filas) #botonesImpresion button { padding: .35rem .5rem; font-size: .78rem; }
+.cert-encabezado.compacto:not(.en-filas) #botonesImpresion button::before { display: none; }
+.cert-encabezado.en-filas > .acciones-impresion { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-start; margin: 0; }
+.cert-encabezado.en-filas #botonesImpresion { flex-wrap: wrap !important; justify-content: flex-start; }
 .cert-opciones { display: grid; gap: 8px; }
 .cert-opciones label { display: flex; align-items: center; gap: 10px; margin: 0; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); cursor: pointer; font-weight: 650; }
 .cert-opciones label:hover { border-color: var(--primary); }
-.cert-opciones label small { margin-left: auto; color: var(--muted); font-weight: 600; }
 .cert-marcar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .cert-marcar p { margin: 0; }
 .cert-editor-modal { width: min(980px, calc(100vw - 30px)); max-height: 94vh; }
@@ -68,10 +81,15 @@ include 'menu.php';
 </section>
 
 <section class="card" style="margin-top:12px">
-    <div class="card-header">
-        <div><h2>Resultados</h2><p class="help-text" id="resumen">Use los filtros para buscar postulantes.</p></div>
+    <div class="card-header cert-encabezado" id="encabezadoResultados">
+        <div class="cert-resumen"><h2>Resultados</h2><p class="help-text" id="resumen">Use los filtros para buscar postulantes.</p></div>
         <div class="acciones-impresion">
-            <button type="button" class="btn-secondary btn-print" onclick="abrirImpresion()">Imprimir todos</button>
+            <span class="eco-print-label">Imprimir todos:</span>
+            <span id="botonesImpresion">
+                <?php foreach ($catalogoCertificados as $certificado): ?>
+                <button type="button" class="btn-secondary btn-small btn-print" onclick="imprimirTodos('<?= $certificado['codigo'] ?>')"><?= htmlspecialchars($certificado['corto'], ENT_QUOTES, 'UTF-8') ?></button>
+                <?php endforeach; ?>
+            </span>
         </div>
     </div>
     <div class="table-wrap"><table class="data-table">
@@ -152,7 +170,7 @@ const CATALOGO = <?= json_encode($catalogoCertificados, JSON_UNESCAPED_UNICODE |
 const NOMBRES = Object.fromEntries(CATALOGO.map(certificado => [certificado.codigo, certificado.nombre]));
 let postulantes = [];
 let editados = {};
-let idsImpresion = [];
+let idImpresion = null;
 let editor = null; // { id, certificados, actual, inicial }
 
 // Los avisos van dentro del cuadro abierto: si no, quedan tapados por el fondo del modal.
@@ -160,6 +178,23 @@ function avisar(mensaje, tipo = 'ok') {
     Salus.toast(mensaje, tipo);
     (document.querySelector('dialog[open]') || document.body).appendChild(document.querySelector('.toast-region'));
 }
+
+// Prueba de lo más cómodo a lo más apretado hasta que los botones entren en una línea.
+function acomodarBotones() {
+    const pasos = ['sin-resumen', 'compacto', 'en-filas'];
+    encabezadoResultados.classList.remove(...pasos);
+    for (const paso of pasos) {
+        if (encabezadoResultados.scrollWidth <= encabezadoResultados.clientWidth) return;
+        encabezadoResultados.classList.add(paso);
+    }
+}
+
+let anchoEncabezado = 0;
+new ResizeObserver(([entrada]) => {
+    if (entrada.contentRect.width === anchoEncabezado) return;
+    anchoEncabezado = entrada.contentRect.width;
+    acomodarBotones();
+}).observe(encabezadoResultados);
 
 async function iniciar() {
     try {
@@ -186,6 +221,7 @@ async function buscar() {
     } catch (error) {
         postulantes = [];
         resumen.textContent = 'No se pudo completar la búsqueda.';
+        acomodarBotones();
         tabla.innerHTML = '<tr><td colspan="6" class="empty-state">No fue posible cargar los resultados.</td></tr>';
         avisar(error.message, 'error');
     }
@@ -193,6 +229,7 @@ async function buscar() {
 
 function renderTabla() {
     resumen.textContent = `${postulantes.length} postulante(s) encontrado(s)`;
+    acomodarBotones();
     if (!postulantes.length) {
         tabla.innerHTML = '<tr><td colspan="6" class="empty-state">No hay coincidencias para esos filtros.</td></tr>';
         return;
@@ -219,19 +256,25 @@ function renderTabla() {
 
 /* ---------- Impresión ---------- */
 
-function abrirImpresion(id = null) {
-    const elegidos = id === null ? postulantes : postulantes.filter(item => Number(item.id_postulante) === id);
-    if (!elegidos.length) {
-        avisar('No hay postulantes para imprimir.', 'error');
-        return;
-    }
-    idsImpresion = elegidos.map(item => Number(item.id_postulante));
-    const sexos = new Set(elegidos.map(item => item.sexo));
-    impresionTitulo.textContent = id === null ? `${elegidos.length} postulante(s)` : Salus.ordenNombre(elegidos[0]);
-    opcionesImpresion.innerHTML = CATALOGO.filter(certificado => !certificado.sexo || sexos.has(certificado.sexo)).map(certificado => {
-        const nota = certificado.sexo && sexos.size > 1 ? `<small>Solo ${certificado.sexo === 'FEMENINO' ? 'mujeres' : 'hombres'}</small>` : '';
-        return `<label><input type="checkbox" value="${certificado.codigo}"><span>${Salus.escape(certificado.nombre)}</span>${nota}</label>`;
-    }).join('');
+function correspondeCertificado(certificado, postulante) {
+    return !certificado.sexo || certificado.sexo === postulante.sexo;
+}
+
+// Un botón por certificado: a quienes no les corresponde por sexo se los omite.
+function imprimirTodos(codigo) {
+    const certificado = CATALOGO.find(item => item.codigo === codigo);
+    const compatibles = postulantes.filter(postulante => correspondeCertificado(certificado, postulante));
+    enviarImpresion(compatibles.map(postulante => Number(postulante.id_postulante)), [codigo]);
+}
+
+function abrirImpresion(id) {
+    const postulante = postulantes.find(item => Number(item.id_postulante) === id);
+    if (!postulante) return;
+    idImpresion = id;
+    impresionTitulo.textContent = Salus.ordenNombre(postulante);
+    opcionesImpresion.innerHTML = CATALOGO.filter(certificado => correspondeCertificado(certificado, postulante)).map(certificado =>
+        `<label><input type="checkbox" value="${certificado.codigo}"><span>${Salus.escape(certificado.nombre)}</span></label>`
+    ).join('');
     actualizarMarcarTodos();
     modalImpresion.showModal();
 }
@@ -254,6 +297,15 @@ function imprimirSeleccion() {
         avisar('Marque al menos un certificado.', 'error');
         return;
     }
+    enviarImpresion([idImpresion], certificados);
+    modalImpresion.close();
+}
+
+function enviarImpresion(ids, certificados) {
+    if (!ids.length) {
+        avisar('No hay postulantes para imprimir.', 'error');
+        return;
+    }
     const form = document.createElement('form');
     form.method = 'POST';
     form.action = 'reportes/informe_certificados.php';
@@ -265,12 +317,11 @@ function imprimirSeleccion() {
         input.value = valor;
         form.appendChild(input);
     };
-    idsImpresion.forEach(id => agregar('ids[]', id));
+    ids.forEach(id => agregar('ids[]', id));
     certificados.forEach(codigo => agregar('certificados[]', codigo));
     document.body.appendChild(form);
     form.submit();
     form.remove();
-    modalImpresion.close();
 }
 
 opcionesImpresion.addEventListener('change', actualizarMarcarTodos);
