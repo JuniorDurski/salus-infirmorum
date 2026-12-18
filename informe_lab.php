@@ -23,6 +23,7 @@ include 'menu.php';
         <div class="acciones-impresion">
             <button type="button" class="btn-secondary btn-print" onclick="imprimirTodo()">Imprimir todos</button>
             <button type="button" class="btn-secondary btn-print" onclick="imprimirTarjeta()">Tarjetas Rh</button>
+            <button type="button" class="btn-secondary btn-print" onclick="imprimirDrogas()">5 drogas</button>
         </div>
     </div>
     <div class="table-wrap"><table class="data-table">
@@ -60,6 +61,8 @@ function enviarInforme(action,ids,exigirEscuela=true){
 }
 function imprimirTodo(){enviarInforme('reportes/index.php',idsActuales);}
 function imprimirTarjeta(){enviarInforme('reportes/informe_tipi.php',idsActuales);}
+// El mismo informe que imprime la escuela DROGAS, para cualquier escuela o búsqueda.
+function imprimirDrogas(){enviarInforme('reportes/informe_drogas.php',idsActuales,false);}
 function imprimirUno(id){enviarInforme('reportes/index.php',[id],false);}
 Salus.filtrosAutomaticos([txtBuscar,f_designacion,f_fecha],buscar);
 cargarEscuelas().then(buscar);
