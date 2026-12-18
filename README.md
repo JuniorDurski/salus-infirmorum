@@ -128,10 +128,11 @@ completan automáticamente los datos del postulante.
 ## Informes oftalmológicos
 
 La migración `V47` incorpora **POSTULANTES > INFORMES OJO**. Desde una sola
-pantalla se puede imprimir, individualmente o en lote, la certificación
-oftalmológica de `OFTALMO CERT` y el `INFORME DE AGUDEZA VISUAL`. El botón
-individual abre un selector de documento y ambos PDF usan el membrete de los
-informes de ecografía con los datos del postulante completados automáticamente.
+pantalla se puede imprimir, individualmente o en lote, la Certificación
+Oftalmológica y el `INFORME DE AGUDEZA VISUAL`. El botón individual abre un
+selector de documento y ambos PDF usan el membrete de los informes de ecografía
+con los datos del postulante completados automáticamente. La certificación es la
+misma de **POSTULANTES > CERTIFICADOS** y su texto se edita en esa sección.
 
 La migración `V48` guarda en JSON todos los resultados editables de Oftalmología
 y Odonto. Las presiones oculares iniciales se generan una sola vez con valores

@@ -5,14 +5,6 @@ function estilosInformeOjo(): string
     return '<style>
         body { color:#000; font-family:timesnewroman, freeserif, serif; font-size:11pt; }
         .ojo-page { color:#000; font-family:timesnewroman, freeserif, serif; }
-        .ojo-cert-title { font-family:arialblack, freesans, sans-serif; font-size:14pt; font-weight:bold; margin:8mm 0 9mm; text-align:center; text-decoration:underline; }
-        .ojo-cert-data { border-collapse:collapse; font-family:arialblack, freesans, sans-serif; font-size:10pt; table-layout:fixed; width:100%; }
-        .ojo-cert-data td { height:8mm; padding:0; vertical-align:middle; }
-        .ojo-cert-label { text-decoration:underline; width:38%; }
-        .ojo-cert-value { font-family:timesnewroman, freeserif, serif; font-size:11pt; font-weight:normal; width:62%; }
-        .ojo-cert-text { font-size:11.5pt; line-height:1.65; margin:8mm 0 0; text-align:justify; }
-        .ojo-cert-signoff { font-size:11.5pt; margin-top:8mm; }
-        .ojo-cert-signature-line { border-top:0.25mm solid #000; margin:18mm 0 0 auto; width:38%; }
         .ojo-visual-title { font-family:bookantiqua, timesnewroman, serif; font-size:18pt; font-weight:bold; margin:5mm 0 5mm; text-align:center; }
         .ojo-table { border-collapse:collapse; font-family:bookantiqua, timesnewroman, serif; font-size:10.5pt; table-layout:fixed; width:100%; }
         .ojo-table td, .ojo-table th { border:0.25mm solid #000; padding:1.8mm 2mm; vertical-align:middle; }
@@ -30,24 +22,6 @@ function estilosInformeOjo(): string
         .ojo-diagnosis-line { margin:2.5mm 0 0 18mm; }
         .ojo-diagnosis-line.strong { font-weight:bold; }
     </style>';
-}
-
-function certificacionOftalmologicaHtml(array $paciente, array $resultado): string
-{
-    return '<div class="ojo-page">'
-        . '<div class="ojo-cert-title">CERTIFICACIÓN OFTALMOLÓGICA</div>'
-        . '<table class="ojo-cert-data">'
-        . filaDatoCertificacionOjo('NOMBRE Y APELLIDO', $paciente['nombre'])
-        . filaDatoCertificacionOjo('NÚMERO DE CÉDULA', $paciente['ci'])
-        . filaDatoCertificacionOjo('FECHA DE NACIMIENTO', $paciente['nacimiento'] ?? '')
-        . filaDatoCertificacionOjo('EDAD', (string) $paciente['edad'] . ' AÑOS')
-        . filaDatoCertificacionOjo('CÓDIGO', $paciente['codigo_paciente'] ?? '')
-        . '</table>'
-        . '<div class="ojo-cert-text">' . nl2br(ojoHtml($resultado['certificacion_introduccion'] ?? '')) . '</div>'
-        . '<div class="ojo-cert-text">' . nl2br(ojoHtml($resultado['certificacion_conclusion'] ?? '')) . '</div>'
-        . '<div class="ojo-cert-signoff">ATTE.</div>'
-        . '<div class="ojo-cert-signature-line"></div>'
-        . '</div>';
 }
 
 function informeAgudezaVisualHtml(array $paciente, array $resultado): string
@@ -76,11 +50,6 @@ function informeAgudezaVisualHtml(array $paciente, array $resultado): string
         . '<div class="ojo-diagnosis-line">' . nl2br(ojoHtml($resultado['diagnostico'] ?? '')) . '</div>'
         . '<div class="ojo-diagnosis-line strong">' . nl2br(ojoHtml($resultado['diagnostico_final'] ?? '')) . '</div></div>'
         . '</div>';
-}
-
-function filaDatoCertificacionOjo(string $etiqueta, $valor): string
-{
-    return '<tr><td class="ojo-cert-label">' . ojoHtml($etiqueta) . ' :</td><td class="ojo-cert-value">' . ojoHtml($valor) . '</td></tr>';
 }
 
 function filaDatoAgudezaOjo(string $etiqueta, $valor): string

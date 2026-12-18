@@ -2,8 +2,6 @@
 
 /** Resultados sanos propuestos. Las presiones se completan al crear cada informe. */
 const RESULTADOS_OJO_PREDETERMINADOS = [
-    'certificacion_introduccion' => 'Se certifica que el/la paciente ha sido evaluado/a en consulta oftalmológica completa en esta fecha, con la siguiente conclusión:',
-    'certificacion_conclusion' => 'Los hallazgos obtenidos en la evaluación oftalmológica no evidencian alteraciones funcionales ni estructurales en el sistema visual. La agudeza visual, la integridad del segmento anterior, la presión intraocular y el fondo de ojo se encuentran dentro de los parámetros fisiológicos normales. No se identificaron signos de ametropías significativas, patologías retinianas, alteraciones del nervio óptico ni otras condiciones que comprometan la salud visual del paciente en la fecha de la evaluación.',
     'antecedentes' => 'NIEGA PATOLOGÍAS DE BASE',
     'vision_lejana_od' => '20/20 SC',
     'vision_lejana_oi' => '20/20 SC',

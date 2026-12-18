@@ -17,7 +17,6 @@ include 'menu.php';
 .ojo-editor-grid { display: grid; gap: 13px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ojo-editor .campo { margin: 0; }
 .ojo-editor textarea { min-height: 84px; }
-.ojo-editor .ojo-texto-largo { min-height: 130px; }
 .ojo-estado { font-size: .78rem; }
 @media (max-width: 700px) { .ojo-editor-grid { grid-template-columns: 1fr; } }
 </style>
@@ -26,7 +25,7 @@ include 'menu.php';
     <div>
         <span class="eyebrow">Postulantes · Documentos</span>
         <h1>Informes Ojo</h1>
-        <p>Genere la certificación oftalmológica o el informe de agudeza visual.</p>
+        <p>Genere la certificación oftalmológica o el informe de agudeza visual. El texto de la certificación se edita en la sección Certificados.</p>
     </div>
 </div>
 
@@ -53,7 +52,7 @@ include 'menu.php';
         <div><h2>Resultados</h2><p class="help-text" id="resumen">Use los filtros para buscar postulantes.</p></div>
         <div class="acciones-impresion">
             <span class="eco-print-label">Imprimir todos:</span>
-            <button type="button" class="btn-secondary btn-small btn-print" onclick="imprimirTodosOjo('certificacion')">Oftalmo Cert</button>
+            <button type="button" class="btn-secondary btn-small btn-print" onclick="imprimirTodosOjo('certificacion')">Certificación Oftalmológica</button>
             <button type="button" class="btn-secondary btn-small btn-print" onclick="imprimirTodosOjo('agudeza')">Agudeza visual</button>
         </div>
     </div>
@@ -71,7 +70,7 @@ include 'menu.php';
     <div class="modal-body">
         <p class="help-text" style="margin-top:0">Seleccione el documento que desea imprimir.</p>
         <div class="ojo-document-options">
-            <button type="button" class="btn-secondary" onclick="seleccionarDocumentoOjo('certificacion')"><span>OFTALMO CERT</span></button>
+            <button type="button" class="btn-secondary" onclick="seleccionarDocumentoOjo('certificacion')"><span>Certificación Oftalmológica</span></button>
             <button type="button" class="btn-secondary" onclick="seleccionarDocumentoOjo('agudeza')"><span>Informe de agudeza visual</span></button>
         </div>
     </div>
@@ -88,11 +87,6 @@ include 'menu.php';
         </div>
         <div class="modal-body">
             <div class="ojo-editor">
-                <section class="ojo-editor-section">
-                    <h3>OFTALMO CERT</h3>
-                    <div class="campo"><label for="ojoCertificacionIntroduccion">Introducción</label><textarea class="ojo-texto-largo" id="ojoCertificacionIntroduccion" maxlength="4000" required></textarea></div>
-                    <div class="campo" style="margin-top:13px"><label for="ojoCertificacionConclusion">Conclusión</label><textarea class="ojo-texto-largo" id="ojoCertificacionConclusion" maxlength="4000" required></textarea></div>
-                </section>
                 <section class="ojo-editor-section">
                     <h3>Informe de agudeza visual</h3>
                     <div class="campo"><label for="ojoAntecedentes">Antecedentes</label><textarea id="ojoAntecedentes" maxlength="4000" required></textarea></div>
@@ -197,8 +191,6 @@ async function editarOjo(id) {
         resultadosGuardadosOjo.add(postulanteOjoActual);
         ojoPostulanteTitulo.textContent = Salus.ordenNombre(paciente);
         const r = detalle.resultados || {};
-        ojoCertificacionIntroduccion.value = r.certificacion_introduccion || '';
-        ojoCertificacionConclusion.value = r.certificacion_conclusion || '';
         ojoAntecedentes.value = r.antecedentes || '';
         ojoVisionLejanaOd.value = r.vision_lejana_od || '';
         ojoVisionLejanaOi.value = r.vision_lejana_oi || '';
@@ -213,7 +205,7 @@ async function editarOjo(id) {
         ojoDiagnostico.value = r.diagnostico || '';
         ojoDiagnosticoFinal.value = r.diagnostico_final || '';
         modalOjo.showModal();
-        ojoCertificacionIntroduccion.focus();
+        ojoAntecedentes.focus();
         renderOjo();
     } catch (error) {
         Salus.toast(error.message, 'error');
@@ -228,8 +220,6 @@ frmOjo.addEventListener('submit', async event => {
             method:'POST',
             body:Salus.form({
                 id_postulante:postulanteOjoActual,
-                certificacion_introduccion:ojoCertificacionIntroduccion.value,
-                certificacion_conclusion:ojoCertificacionConclusion.value,
                 antecedentes:ojoAntecedentes.value,
                 vision_lejana_od:ojoVisionLejanaOd.value,
                 vision_lejana_oi:ojoVisionLejanaOi.value,
@@ -275,13 +265,17 @@ function enviarInformeOjo(tipo, ids) {
     }
     const form = document.createElement('form');
     form.method = 'POST';
-    form.action = 'reportes/informe_ojo.php';
+    // La certificación es el mismo documento de la sección Certificados.
+    const esCertificacion = tipo === 'certificacion';
+    form.action = esCertificacion ? 'reportes/informe_certificados.php' : 'reportes/informe_ojo.php';
     form.target = '_blank';
-    const tipoInput = document.createElement('input');
-    tipoInput.type = 'hidden';
-    tipoInput.name = 'tipo';
-    tipoInput.value = tipo;
-    form.appendChild(tipoInput);
+    if (esCertificacion) {
+        const certificado = document.createElement('input');
+        certificado.type = 'hidden';
+        certificado.name = 'certificados[]';
+        certificado.value = 'OFTALMOLOGICA';
+        form.appendChild(certificado);
+    }
     ids.forEach(id => {
         const input = document.createElement('input');
         input.type = 'hidden';
