@@ -8,13 +8,15 @@
 require_once __DIR__ . '/../backend/recibos_service.php';
 require_once __DIR__ . '/membrete_clinica.php';
 
-// Hoja oficio (215,9 × 355,6 mm) dividida en cuatro ranuras fijas de recibo.
+// Hoja oficio de Paraguay (215,9 × 330 mm) dividida en cuatro ranuras fijas de
+// recibo. Los cuatro terminan a 314,5 mm, con margen de sobra para la impresora.
+const RECIBOS_HOJA = [215.9, 330];
 const RECIBOS_POR_PAGINA = 4;
-const RECIBOS_MARGEN_SUPERIOR = 7;
+const RECIBOS_MARGEN_SUPERIOR = 5;
 const RECIBOS_MARGEN_IZQUIERDO = 9;
 const RECIBOS_ANCHO = 197.9;
-const RECIBOS_ALTO = 80;
-const RECIBOS_SEPARACION = 6.8;
+const RECIBOS_ALTO = 74;
+const RECIBOS_SEPARACION = 4.5;
 
 /**
  * Arma el PDF: cuatro recibos por hoja, en el orden recibido. $fechaImpresion
@@ -24,7 +26,7 @@ function pdfRecibos(array $recibos, string $fechaImpresion, int $idImpresor = 0)
 {
     $mpdf = new \Mpdf\Mpdf(configurarFuentesInforme([
         'mode' => 'utf-8',
-        'format' => 'Legal',
+        'format' => RECIBOS_HOJA,
         'margin_top' => RECIBOS_MARGEN_SUPERIOR,
         'margin_bottom' => 5,
         'margin_left' => RECIBOS_MARGEN_IZQUIERDO,
@@ -88,38 +90,38 @@ function estilosRecibos(): string
         .recibo-caja { border: 0.3mm solid #000000; height: ' . RECIBOS_ALTO . 'mm; left: ' . RECIBOS_MARGEN_IZQUIERDO . 'mm; overflow: hidden; position: absolute; width: ' . RECIBOS_ANCHO . 'mm; }
         table.recibo { border-collapse: collapse; width: 100%; }
         table.recibo td { vertical-align: top; }
-        td.cab-logo { border-bottom: 0.3mm solid #000000; padding: 1.4mm 1mm 1.2mm 3mm; text-align: center; vertical-align: middle; width: 31mm; }
-        td.cab-clinica { border-bottom: 0.3mm solid #000000; padding: 1.8mm 2mm 1.4mm 1.5mm; vertical-align: middle; }
-        td.cab-numero { border-bottom: 0.3mm solid #000000; padding: 2mm 3.5mm 1.6mm 0; text-align: center; vertical-align: middle; width: 52mm; }
+        td.cab-logo { border-bottom: 0.3mm solid #000000; padding: 1.2mm 1mm 1mm 3mm; text-align: center; vertical-align: middle; width: 27mm; }
+        td.cab-clinica { border-bottom: 0.3mm solid #000000; padding: 1.2mm 2mm 1mm 1.5mm; vertical-align: middle; }
+        td.cab-numero { border-bottom: 0.3mm solid #000000; padding: 1.4mm 3.5mm 1.2mm 0; text-align: center; vertical-align: middle; width: 52mm; }
         table.caja-numero { border: 0.45mm solid #000000; border-collapse: collapse; width: 100%; }
-        table.caja-numero td { padding: 0.6mm 2mm; text-align: center; }
+        table.caja-numero td { padding: 0.4mm 2mm; text-align: center; }
         td.caja-titulo { font-size: 11.5pt; font-weight: bold; letter-spacing: 3pt; }
         .numero-recibo { font-size: 15pt; font-weight: bold; }
         table.caja-numero td.fecha-impresion { font-size: 7.4pt; padding: 0.5mm 1mm; }
         .clinica { font-family: timesnewroman, freeserif, serif; font-size: 15.5pt; font-weight: bold; letter-spacing: 0.3pt; }
-        .clinica-sub { font-size: 8pt; font-weight: bold; letter-spacing: 0.8pt; }
         .clinica-dato { font-size: 7.8pt; line-height: 1.15; }
-        td.cuerpo { padding: 1.2mm 4mm 0.8mm; }
+        .clinica-celular { font-size: 8pt; font-weight: bold; letter-spacing: 0.8pt; line-height: 1.2; }
+        td.cuerpo { padding: 0.8mm 4mm 0.6mm 3mm; }
         table.campos { border-collapse: collapse; width: 100%; }
-        table.campos td { padding: 1mm 0 0.6mm; vertical-align: bottom; }
-        td.etiqueta { font-size: 8.6pt; white-space: nowrap; width: 37mm; }
-        td.etiqueta-der { font-size: 8.6pt; padding-left: 4mm; text-align: right; white-space: nowrap; }
+        table.campos td { padding: 0.8mm 0 0.5mm; vertical-align: bottom; }
+        td.etiqueta { font-size: 8.6pt; white-space: nowrap; width: 23mm; }
+        td.etiqueta-der { font-size: 8.6pt; padding-left: 3mm; text-align: right; white-space: nowrap; }
         td.valor { border-bottom: 0.15mm dotted #000000; font-size: 10.4pt; font-weight: bold; }
         td.valor-der { border-bottom: 0.15mm dotted #000000; font-size: 10.4pt; font-weight: bold; text-align: center; width: 30mm; }
-        td.importes { padding: 0.6mm 4mm 0.6mm; }
+        td.importes { padding: 0.4mm 4mm 0.5mm 3mm; }
         table.montos { border-collapse: collapse; width: 100%; }
-        table.montos td { border: 0.2mm solid #000000; padding: 1.2mm 2mm; text-align: center; vertical-align: middle; width: 25%; }
+        table.montos td { border: 0.2mm solid #000000; padding: 0.8mm 2mm; text-align: center; vertical-align: middle; width: 25%; }
         table.montos td.monto-actual { border: 0.5mm solid #000000; }
         .monto-etiqueta { font-size: 7pt; letter-spacing: 0.5pt; }
         .monto-valor { font-size: 11.5pt; font-weight: bold; }
-        td.pie { padding: 0 4mm 0.6mm; }
+        td.pie { padding: 0 4mm 0.4mm 3mm; }
         table.pie-tabla { border-collapse: collapse; width: 100%; }
         table.pie-tabla td { vertical-align: bottom; }
         .pie-dato { font-size: 7.8pt; line-height: 1.35; }
         td.firma { padding-left: 6mm; text-align: center; width: 60mm; }
         table.firma-tabla { border-collapse: collapse; width: 100%; }
-        td.firma-espacio { height: 6.5mm; }
-        td.control { font-family: dejavusansmono, freemono, monospace; font-size: 5.8pt; letter-spacing: 0.6pt; padding: 0 4mm 0.8mm; text-align: center; }
+        td.firma-espacio { height: 5.5mm; }
+        td.control { font-family: dejavusansmono, freemono, monospace; font-size: 5.8pt; letter-spacing: 0.6pt; padding: 0 4mm 0.6mm; text-align: center; }
         td.firma-linea { border-top: 0.2mm solid #000000; font-size: 7.2pt; line-height: 1.2; padding-top: 0.4mm; text-align: center; }
         .corte { border-top: 0.2mm dashed #000000; height: 0.1mm; left: 3mm; position: absolute; width: 209.9mm; }
     ';
@@ -140,13 +142,12 @@ function reciboHtml(array $recibo, string $fechaImpresion, int $idImpresor): str
 
     return '<table class="recibo">'
         . '<tr>'
-        . '<td class="cab-logo"><img src="' . h($imagenes . 'img_logo_negro.png') . '" style="height:20.5mm; width:25.6mm;"></td>'
+        . '<td class="cab-logo"><img src="' . h($imagenes . 'img_logo_negro.png') . '" style="height:16.5mm; width:20.6mm;"></td>'
         . '<td class="cab-clinica">'
         . '<div class="clinica">CLÍNICA MÉDICA FLORENTÍN</div>'
-        . '<div class="clinica-sub">CENTRO DE ANÁLISIS CLÍNICOS</div>'
         . '<div class="clinica-dato">Villa Elisa: Calle 7 y Von Polesky</div>'
         . '<div class="clinica-dato">Guajayvi: Barrio Centro Santa Rosa</div>'
-        . '<div class="clinica-dato">Celular: +595 987 67 88 88</div>'
+        . '<div class="clinica-celular">Celular: +595 987 67 88 88</div>'
         . '</td>'
         . '<td class="cab-numero">'
         . '<table class="caja-numero">'
@@ -158,8 +159,8 @@ function reciboHtml(array $recibo, string $fechaImpresion, int $idImpresor): str
         . '</tr>'
         . '<tr><td colspan="3" class="cuerpo"><table class="campos">'
         . '<tr><td class="etiqueta">Recibí de:</td><td class="valor">' . h($registro['nombre'] ?? '') . '</td>'
-        . '<td class="etiqueta-der">C.I. Nº:</td><td class="valor-der">' . h(cedulaRecibo((string) ($registro['documento'] ?? ''))) . '</td></tr>'
-        . '<tr><td class="etiqueta">Fecha del estudio médico:</td><td class="valor">' . fechaRecibo($registro['fecha_estudio'] ?? '') . '</td>'
+        . '<td class="etiqueta-der">Fecha realizada:</td><td class="valor-der">' . fechaRecibo($registro['fecha_estudio'] ?? '') . '</td></tr>'
+        . '<tr><td class="etiqueta">C.I. Nº:</td><td class="valor">' . h(cedulaRecibo((string) ($registro['documento'] ?? ''))) . '</td>'
         . '<td class="etiqueta-der">Fecha de pago:</td><td class="valor-der">' . fechaRecibo($recibo['fecha_pago']) . '</td></tr>'
         . '<tr><td class="etiqueta">La suma de:</td><td class="valor" colspan="3">GUARANÍES ' . h(recibosNumeroEnLetras((int) round($monto))) . '</td></tr>'
         . '<tr><td class="etiqueta">En concepto de:</td><td class="valor" colspan="3">' . h($recibo['descripcion']) . '</td></tr>'

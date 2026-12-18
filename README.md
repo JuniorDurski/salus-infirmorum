@@ -87,7 +87,7 @@ La descripción se elige desde un select de plantillas
 Desde la misma pantalla se pueden crear, predeterminar o quitar plantillas. El
 texto resuelto se guarda en el recibo al imprimirlo.
 
-El PDF (`reportes/recibos.php`) usa hoja oficio con 4 recibos por página y línea
+El PDF (`reportes/recibos.php`) usa hoja oficio de 215,9 × 330 mm con 4 recibos por página y línea
 de corte, para uno, varios o todos los postulantes filtrados. Cada recibo
 distingue la fecha de impresión, la fecha del estudio médico y la fecha de pago.
 Al pie lleva "Firma autorizada - {usuario que lo emitió} - {id de quien imprime}"
