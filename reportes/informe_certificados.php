@@ -42,7 +42,7 @@ $guardados = certificadosGuardados(
     array_map(static fn(array $paciente): int => (int) $paciente['id_paciente'], $pacientes)
 );
 
-$mpdf = new CertificadosPdf(configurarFuentesInforme([
+$mpdf = new \Mpdf\Mpdf(configurarFuentesInforme([
     'mode' => 'utf-8',
     'format' => 'A4',
     'margin_top' => 13,
