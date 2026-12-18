@@ -80,10 +80,6 @@ function obtenerDetalleCertificados(mysqli $db): void
             'nombre' => $plantilla['nombre'],
             'editado' => isset($guardados[$codigo]),
             'etiqueta_variantes' => $plantilla['etiqueta_variantes'] ?? '',
-            'campos' => array_map(
-                static fn(array $hallazgo): array => ['clave' => $hallazgo['clave'], 'etiqueta' => $hallazgo['etiqueta']],
-                $plantilla['hallazgos'] ?? []
-            ),
             'predeterminados' => $predeterminados,
             'resultado' => resultadoCertificado($plantilla, $guardados[$codigo] ?? [], $paciente),
         ];
@@ -103,21 +99,11 @@ function guardarCertificado(mysqli $db, array $identidad): void
     if (strlen($recibido['texto']) > 200000) {
         responderJson(['status' => 'error', 'mensaje' => 'El texto del certificado es demasiado largo.'], 400);
     }
-    $recibido['hallazgos'] = is_array($recibido['hallazgos'] ?? null) ? $recibido['hallazgos'] : [];
 
     $texto = sanearHtmlCertificado($recibido['texto']);
     if ($texto === '') responderJson(['status' => 'error', 'mensaje' => 'Escriba el texto del certificado.'], 400);
     if (mb_strlen($texto, 'UTF-8') > LARGO_MAXIMO_TEXTO_CERTIFICADO) {
         responderJson(['status' => 'error', 'mensaje' => 'El texto del certificado es demasiado largo.'], 400);
-    }
-    foreach ($plantilla['hallazgos'] ?? [] as $hallazgo) {
-        $valor = normalizarHallazgoCertificado($recibido['hallazgos'][$hallazgo['clave']] ?? '');
-        if ($valor === '') {
-            responderJson(['status' => 'error', 'mensaje' => "Complete el campo «{$hallazgo['etiqueta']}»."], 400);
-        }
-        if (mb_strlen($valor, 'UTF-8') > LARGO_MAXIMO_HALLAZGO_CERTIFICADO) {
-            responderJson(['status' => 'error', 'mensaje' => "«{$hallazgo['etiqueta']}» admite hasta " . LARGO_MAXIMO_HALLAZGO_CERTIFICADO . ' caracteres.'], 400);
-        }
     }
 
     $diferencias = diferenciasCertificado($plantilla, $recibido, $paciente);

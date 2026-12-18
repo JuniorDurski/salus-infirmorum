@@ -7,7 +7,6 @@
  */
 
 const LARGO_MAXIMO_TEXTO_CERTIFICADO = 20000;
-const LARGO_MAXIMO_HALLAZGO_CERTIFICADO = 300;
 
 /**
  * Catálogo de certificados, en el orden en que se muestran e imprimen.
@@ -15,8 +14,7 @@ const LARGO_MAXIMO_HALLAZGO_CERTIFICADO = 300;
  * "corto" es el nombre en los botones de impresión masiva.
  * "texto" es HTML con estos comodines, que se resuelven según el postulante:
  * {el} {El} {del} {o} (concordancia con el sexo) y {fecha} (fecha del estudio).
- * "hallazgos" son los datos cortos que se imprimen en un cuadro de dos columnas.
- * "variantes" cambia hallazgos y texto según una opción que elige el profesional.
+ * "variantes" cambia el texto según una opción que elige el profesional.
  * "firma": sin nombre se imprime solo la línea para firmar y sellar.
  */
 function plantillasCertificados(): array
@@ -25,14 +23,21 @@ function plantillasCertificados(): array
     if ($plantillas !== null) return $plantillas;
 
     $urologia = static function (?string $ausente = null, ?string $presente = null): string {
+        $examen = '<ul><li><strong>Genitales externos:</strong> sin particularidades.</li>'
+            . '<li><strong>Testículos:</strong> '
+            . ($ausente === null ? 'sin particularidades' : "ausencia del {$ausente}; {$presente} sin particularidades") . '.</li>'
+            . '<li><strong>Meato uretral:</strong> sin particularidades.</li>'
+            . '<li><strong>Riñones:</strong> sin particularidades.</li>'
+            . '<li><strong>Uréteres:</strong> sin particularidades.</li>'
+            . '<li><strong>Vejiga:</strong> sin particularidades.</li></ul>';
         if ($ausente === null) {
-            return '<p><strong>Estudios por imágenes:</strong> normal dentro del parámetro.</p>'
+            return $examen . '<p><strong>Estudios por imágenes:</strong> normal dentro del parámetro.</p>'
                 . '<p>Ante la evaluación y exploración física se descarta patología urológica.</p>'
                 . '<p>El paciente no cuenta con contraindicaciones para realizar actividades físicas.</p>'
                 . '<p>Sin conducta al momento de la evaluación.</p>'
                 . '<p><strong>DX: PACIENTE SANO.</strong></p>';
         }
-        return '<p><strong>Estudios por imágenes:</strong> normal dentro del parámetro, con ausencia del testículo ' . $ausente . '.</p>'
+        return $examen . '<p><strong>Estudios por imágenes:</strong> normal dentro del parámetro, con ausencia del testículo ' . $ausente . '.</p>'
             . '<p>Ante la evaluación y exploración física se constata la ausencia del testículo ' . $ausente
             . ', sin otra patología urológica.</p>'
             . '<p>El testículo ' . $presente . ' se encuentra sano y cumple su función con normalidad, por lo que esta condición '
@@ -57,27 +62,16 @@ function plantillasCertificados(): array
             'nombre' => 'Certificación Urológica',
             'corto' => 'Urológica',
             'sexo' => 'MASCULINO',
-            // De a pares: columna izquierda y derecha, como en el modelo.
-            'hallazgos' => [
-                ['clave' => 'genitales_externos', 'etiqueta' => 'Genitales externos', 'valor' => 'Sin particularidades'],
-                ['clave' => 'rinones', 'etiqueta' => 'Riñones', 'valor' => 'Sin particularidades'],
-                ['clave' => 'testiculos', 'etiqueta' => 'Testículos', 'valor' => 'Sin particularidades'],
-                ['clave' => 'ureteres', 'etiqueta' => 'Uréteres', 'valor' => 'Sin particularidades'],
-                ['clave' => 'meato_uretral', 'etiqueta' => 'Meato uretral', 'valor' => 'Sin particularidades'],
-                ['clave' => 'vejiga', 'etiqueta' => 'Vejiga', 'valor' => 'Sin particularidades'],
-            ],
             'texto' => $urologia(),
             'etiqueta_variantes' => 'Testículos',
             'variantes' => [
                 'COMPLETO' => ['nombre' => 'Ambos presentes'],
                 'FALTA_IZQUIERDO' => [
                     'nombre' => 'Falta el testículo izquierdo',
-                    'hallazgos' => ['testiculos' => 'Ausencia del izquierdo; derecho sin particularidades'],
                     'texto' => $urologia('izquierdo', 'derecho'),
                 ],
                 'FALTA_DERECHO' => [
                     'nombre' => 'Falta el testículo derecho',
-                    'hallazgos' => ['testiculos' => 'Ausencia del derecho; izquierdo sin particularidades'],
                     'texto' => $urologia('derecho', 'izquierdo'),
                 ],
             ],
@@ -151,17 +145,12 @@ function varianteValidaCertificado(array $plantilla, $variante): ?string
     return in_array($variante, $codigos, true) ? (string) $variante : $codigos[0];
 }
 
-/** Texto y hallazgos propuestos para un postulante ($paciente: sexo y fecha d/m/Y). */
+/** Texto propuesto para un postulante ($paciente: sexo y fecha d/m/Y). */
 function predeterminadoCertificado(array $plantilla, ?string $variante, array $paciente): array
 {
     $cambios = $variante !== null ? ($plantilla['variantes'][$variante] ?? []) : [];
-    $hallazgos = [];
-    foreach ($plantilla['hallazgos'] ?? [] as $hallazgo) {
-        $hallazgos[$hallazgo['clave']] = $cambios['hallazgos'][$hallazgo['clave']] ?? $hallazgo['valor'];
-    }
     return [
         'variante' => $variante,
-        'hallazgos' => $hallazgos,
         'texto' => resolverComodinesCertificado($cambios['texto'] ?? $plantilla['texto'], $paciente),
     ];
 }
@@ -183,10 +172,6 @@ function resultadoCertificado(array $plantilla, array $guardado, array $paciente
 {
     $variante = varianteValidaCertificado($plantilla, $guardado['variante'] ?? null);
     $resultado = predeterminadoCertificado($plantilla, $variante, $paciente);
-    foreach ($resultado['hallazgos'] as $clave => $valor) {
-        $propio = normalizarHallazgoCertificado($guardado['hallazgos'][$clave] ?? '');
-        if ($propio !== '') $resultado['hallazgos'][$clave] = $propio;
-    }
     $texto = sanearHtmlCertificado((string) ($guardado['texto'] ?? ''));
     if ($texto !== '') $resultado['texto'] = resolverComodinesCertificado($texto, $paciente);
     return $resultado;
@@ -203,23 +188,12 @@ function diferenciasCertificado(array $plantilla, array $recibido, array $pacien
     $diferencias = [];
     if ($variante !== null && $variante !== variantesCertificado($plantilla)[0]) $diferencias['variante'] = $variante;
 
-    foreach ($base['hallazgos'] as $clave => $valor) {
-        $propio = normalizarHallazgoCertificado($recibido['hallazgos'][$clave] ?? '');
-        if ($propio !== '' && $propio !== $valor) $diferencias['hallazgos'][$clave] = $propio;
-    }
-
     $texto = sanearHtmlCertificado((string) ($recibido['texto'] ?? ''));
     if ($texto !== sanearHtmlCertificado($base['texto'])) {
         $fecha = trim((string) ($paciente['fecha'] ?? ''));
         $diferencias['texto'] = $fecha !== '' ? str_replace($fecha, '{fecha}', $texto) : $texto;
     }
     return $diferencias;
-}
-
-function normalizarHallazgoCertificado($valor): string
-{
-    if (!is_scalar($valor)) return '';
-    return trim((string) preg_replace('/\s+/u', ' ', (string) $valor));
 }
 
 function textoPlanoCertificado(string $html): string

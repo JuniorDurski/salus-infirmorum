@@ -42,7 +42,6 @@ function certificadoHtml(array $plantilla, array $paciente, array $resultado, st
         . '<div class="cert-titulo">' . mb_strtoupper(certificadoEscapar($plantilla['nombre']), 'UTF-8') . '</div>'
         . '<div class="cert-adorno"></div>'
         . datosPostulanteCertificadoHtml($paciente)
-        . hallazgosCertificadoHtml($plantilla, $resultado['hallazgos'])
         // El texto ya viene saneado por resultadoCertificado().
         . '<div class="cert-texto">' . $resultado['texto'] . '</div>'
         . firmaCertificadoHtml($plantilla['firma'] ?? []);
@@ -56,30 +55,15 @@ function datosPostulanteCertificadoHtml(array $paciente): string
         [['Número de cédula', $paciente['ci']], ['Edad', $paciente['edad'] . ' años']],
         [['Fecha de nacimiento', $paciente['fecha_nacimiento'] ?? ''], ['Fecha del estudio', $paciente['fecha']]],
     ];
-    return cuadroCertificadoHtml($filas, ['37mm', '66mm', '32mm', '31mm'], true);
-}
-
-/** Hallazgos del examen en dos columnas (Urología). */
-function hallazgosCertificadoHtml(array $plantilla, array $valores): string
-{
-    $hallazgos = $plantilla['hallazgos'] ?? [];
-    if ($hallazgos === []) return '';
-    $filas = [];
-    foreach (array_chunk($hallazgos, 2) as $par) {
-        $filas[] = array_map(
-            static fn(array $hallazgo): array => [$hallazgo['etiqueta'], $valores[$hallazgo['clave']] ?? ''],
-            $par
-        );
-    }
-    return cuadroCertificadoHtml($filas, ['37mm', '58mm', '24mm', '47mm'], false);
+    return cuadroCertificadoHtml($filas, ['37mm', '66mm', '32mm', '31mm']);
 }
 
 /** Cuadro de etiqueta y valor en dos columnas. Estilos en línea: mPDF no aplica bien las clases en celdas. */
-function cuadroCertificadoHtml(array $filas, array $anchos, bool $resaltarValor): string
+function cuadroCertificadoHtml(array $filas, array $anchos): string
 {
     $borde = 'border:0.2mm solid #B8C4CC; padding:2mm 2.5mm; vertical-align:middle;';
     $etiqueta = $borde . ' background-color:#EEF2F5; color:' . COLOR_CERTIFICADO . '; font-size:10pt; font-weight:bold;';
-    $dato = $borde . ' color:#000; font-size:11pt;' . ($resaltarValor ? ' font-weight:bold;' : '');
+    $dato = $borde . ' color:#000; font-size:11pt; font-weight:bold;';
     $html = '<table style="border-collapse:collapse; font-family:calibri, freesans, sans-serif; margin:0 0 7mm; table-layout:fixed; width:100%;">';
     foreach ($filas as $par) {
         $html .= '<tr>';

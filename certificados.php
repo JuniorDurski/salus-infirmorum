@@ -36,9 +36,6 @@ include 'menu.php';
 .cert-editor { display: grid; gap: 16px; }
 .cert-editor .campo { margin: 0; }
 .cert-editor-grid { display: grid; gap: 13px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.cert-seccion { border: 1px solid var(--border); border-radius: 12px; padding: 15px; }
-.cert-seccion h3 { margin: 0 0 13px; }
-.cert-seccion[hidden], .cert-editor .campo[hidden] { display: none; }
 .cert-rico { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .cert-rico:focus-within { border-color: var(--primary); }
 .cert-herramientas { display: flex; flex-wrap: wrap; gap: 4px; padding: 7px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
@@ -128,10 +125,6 @@ include 'menu.php';
                     <div class="campo"><label for="selCertificado">Certificado</label><select id="selCertificado"></select></div>
                     <div class="campo" id="campoVariante" hidden><label for="selVariante" id="etiquetaVariante">Opción</label><select id="selVariante"></select></div>
                 </div>
-                <section class="cert-seccion" id="seccionHallazgos" hidden>
-                    <h3>Examen físico</h3>
-                    <div class="cert-editor-grid" id="camposHallazgos"></div>
-                </section>
                 <div>
                     <label id="etiquetaTexto">Texto del certificado</label>
                     <div class="cert-rico">
@@ -361,27 +354,15 @@ function mostrarCertificado(codigo) {
     ).join('');
     selVariante.value = certificado.resultado.variante ?? '';
 
-    seccionHallazgos.hidden = !certificado.campos.length;
-    camposHallazgos.innerHTML = certificado.campos.map(campo => `<div class="campo">
-        <label for="hallazgo_${campo.clave}">${Salus.escape(campo.etiqueta)}</label>
-        <input id="hallazgo_${campo.clave}" data-hallazgo="${campo.clave}" maxlength="<?= LARGO_MAXIMO_HALLAZGO_CERTIFICADO ?>" required>
-    </div>`).join('');
     ponerContenido(certificado.resultado);
     editor.inicial = huellaEditor();
 }
 
-// Escribe hallazgos y texto. El HTML llega saneado por el servidor.
-function ponerContenido(contenido) {
-    camposHallazgos.querySelectorAll('[data-hallazgo]').forEach(campo => {
-        campo.value = contenido.hallazgos[campo.dataset.hallazgo] ?? '';
-    });
-    textoRico.innerHTML = contenido.texto;
-}
+// El HTML llega saneado por el servidor.
+function ponerContenido(contenido) { textoRico.innerHTML = contenido.texto; }
 
 function leerEditor() {
-    const hallazgos = {};
-    camposHallazgos.querySelectorAll('[data-hallazgo]').forEach(campo => { hallazgos[campo.dataset.hallazgo] = campo.value; });
-    return { variante: campoVariante.hidden ? null : selVariante.value, hallazgos, texto: textoRico.innerHTML };
+    return { variante: campoVariante.hidden ? null : selVariante.value, texto: textoRico.innerHTML };
 }
 
 function huellaEditor() { return JSON.stringify(leerEditor()); }
@@ -408,7 +389,7 @@ selCertificado.addEventListener('change', () => {
     mostrarCertificado(codigo);
 });
 
-// Al cambiar la opción (p. ej. falta un testículo) se reescriben los hallazgos y el texto que le corresponden.
+// Al cambiar la opción (p. ej. falta un testículo) se reescribe el texto que le corresponde.
 let varianteAnterior = '';
 selVariante.addEventListener('focus', () => { varianteAnterior = selVariante.value; });
 selVariante.addEventListener('change', () => {
@@ -425,8 +406,7 @@ selVariante.addEventListener('change', () => {
 function contenidoPersonalizado(predeterminado) {
     const comparar = document.createElement('div');
     comparar.innerHTML = predeterminado.texto;
-    return textoRico.innerHTML !== comparar.innerHTML
-        || [...camposHallazgos.querySelectorAll('[data-hallazgo]')].some(campo => campo.value !== predeterminado.hallazgos[campo.dataset.hallazgo]);
+    return textoRico.innerHTML !== comparar.innerHTML;
 }
 
 async function enviarCertificado(accion, datos) {

@@ -250,7 +250,7 @@ especialista se completa `firma` en su plantilla; sin nombre sale la línea para
 La tabla `postulantes_informes_certificados` guarda solo lo que se modificó: si el texto queda igual
 a la plantilla no hay registro. El texto admite párrafos, listas, negrita, cursiva, subrayado y
 alineación; el servidor descarta cualquier otro HTML. En Urología la opción «Testículos» cambia el
-examen y el texto cuando falta el izquierdo o el derecho. La fecha del estudio se guarda como
+texto cuando falta el izquierdo o el derecho. La fecha del estudio se guarda como
 `{fecha}`, por lo que sigue a la del postulante si después se corrige.
 
 ## Catálogos referenciales para nuevas instalaciones
