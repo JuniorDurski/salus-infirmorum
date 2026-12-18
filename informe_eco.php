@@ -13,6 +13,7 @@ include 'menu.php';
 .eco-editor .eco-introduccion textarea, .eco-editor .eco-conclusion textarea { min-height: 125px; }
 .eco-medidas { border: 1px solid var(--border); border-radius: 12px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 0; padding: 10px 14px 14px; }
 .eco-medidas legend { font-weight: 600; padding: 0 6px; }
+.eco-medidas-campo { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 8px; }
 .eco-ayuda { color: var(--muted, #64748b); display: block; font-size: .78rem; margin-top: 4px; }
 .eco-aviso { background: var(--surface-2); border-radius: 10px; margin: 0; padding: 10px 12px; }
 .eco-modal { width: min(880px, calc(100vw - 30px)); max-height: 92vh; }
@@ -392,7 +393,19 @@ async function editarEco(id, codigo) {
         ecoEstudioTitulo.textContent = detalle.plantilla.nombre;
         ecoPostulanteTitulo.textContent = Salus.ordenNombre(paciente);
         const resultado = detalle.resultado;
-        const ayuda = campo => campo.ayuda ? `<small class="eco-ayuda">${Salus.escape(campo.ayuda)}</small>` : '';
+        const medidas = resultado.medidas || {};
+        // Casillero de una medida: el texto la muestra donde está {clave}. Las compartidas
+        // (útero y endometrio entre Ginecológica y Transvaginal) cambian en los dos informes.
+        const casilleroMedida = medida => {
+            const compartida = medida.compartida_con?.length
+                ? ` <span class="badge badge-muted eco-estado-imagen" title="Es el mismo dato del informe ${Salus.escape(medida.compartida_con.join(', '))}">Compartida</span>`
+                : '';
+            return `<div class="campo">
+                <label>${Salus.escape(medida.etiqueta)}${compartida}</label>
+                <input data-eco-medida="${Salus.escape(medida.clave)}" maxlength="30" required value="${Salus.escape(medidas[medida.clave] || '')}">
+                ${medida.ayuda ? `<small class="eco-ayuda">${Salus.escape(medida.ayuda)}</small>` : ''}
+            </div>`;
+        };
         // Las medidas consecutivas de un mismo grupo (diámetros uterinos) van juntas en una fila.
         const bloques = [];
         detalle.plantilla.campos.forEach(campo => {
@@ -401,20 +414,22 @@ async function editarEco(id, codigo) {
             else bloques.push({grupo: campo.tipo === 'medida' ? campo.grupo : null, campos: [campo]});
         });
         const campos = bloques.map(bloque => bloque.grupo
-            ? `<fieldset class="eco-medidas"><legend>${Salus.escape(bloque.grupo)}</legend>${bloque.campos.map(campo => `<div class="campo">
-                <label>${Salus.escape(campo.etiqueta)}</label>
-                <input data-eco-campo="${Salus.escape(campo.clave)}" maxlength="100" value="${Salus.escape(resultado.campos[campo.clave] || '')}">
-                ${ayuda(campo)}
-            </div>`).join('')}</fieldset>`
+            ? `<fieldset class="eco-medidas"><legend>${Salus.escape(bloque.grupo)}</legend>${bloque.campos.flatMap(campo => campo.medidas).map(casilleroMedida).join('')}</fieldset>`
             : bloque.campos.map(campo => `<div class="campo">
                 <label>${Salus.escape(campo.etiqueta)}</label>
                 <textarea data-eco-campo="${Salus.escape(campo.clave)}" maxlength="8000">${Salus.escape(resultado.campos[campo.clave] || '')}</textarea>
-                ${ayuda(campo)}
+                ${campo.medidas.length ? `<div class="eco-medidas-campo">${campo.medidas.map(casilleroMedida).join('')}</div>` : ''}
             </div>`).join('')
         ).join('');
-        const aviso = detalle.plantilla.generado && !detalle.guardado
-            ? `<p class="eco-aviso">Medidas generadas automáticamente dentro de lo normal para ${Number(detalle.paciente?.edad) || 0} años. Puede corregir cualquier campo antes de guardar.</p>`
-            : '';
+        const conMedidas = detalle.plantilla.campos.some(campo => campo.medidas.length);
+        const compartidaCon = [...new Set(detalle.plantilla.campos.flatMap(campo => campo.medidas.flatMap(medida => medida.compartida_con || [])))];
+        const aviso = (detalle.medidas_sin_guardar
+            ? `<p class="eco-aviso">Medidas generadas automáticamente dentro de lo normal para ${Number(detalle.paciente?.edad) || 0} años. Puede corregirlas antes de guardar.</p>`
+            : '')
+            + (conMedidas
+                ? `<p class="help-text" style="margin:0">Las medidas se escriben en los casilleros; en el texto, <code>{nombre}</code> marca dónde se imprime cada una.${compartidaCon.length
+                    ? ` Las marcadas «Compartida» son las mismas del informe ${Salus.escape(compartidaCon.join(', '))}: al guardarlas aquí cambian también allá.` : ''}</p>`
+                : '');
         const avisoImagenes = detalle.plantilla.imagenes_de
             ? `<p class="help-text" style="margin:0">Este informe imprime las imágenes cargadas en ${Salus.escape(plantillasEco.find(item => item.codigo === detalle.plantilla.imagenes_de)?.nombre || detalle.plantilla.imagenes_de)}.</p>`
             : '';
@@ -534,7 +549,9 @@ frmEco.addEventListener('submit', async event => {
     if (!postulanteEcoActual || !estudioEcoActual) return;
     const campos = {};
     ecoCampos.querySelectorAll('[data-eco-campo]').forEach(control => { campos[control.dataset.ecoCampo] = control.value; });
-    const resultado = {motivo:ecoMotivo.value, introduccion:ecoIntroduccion.value, campos, conclusion:ecoConclusion.value};
+    const medidas = {};
+    ecoCampos.querySelectorAll('[data-eco-medida]').forEach(control => { medidas[control.dataset.ecoMedida] = control.value.trim(); });
+    const resultado = {motivo:ecoMotivo.value, introduccion:ecoIntroduccion.value, campos, medidas, conclusion:ecoConclusion.value};
     try {
         await Salus.json('backend/informesEcoDAO.php?q=guardar', {
             method:'POST',

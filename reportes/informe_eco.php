@@ -50,27 +50,34 @@ $configuracion = configurarFuentesInforme($configuracion);
 
 $guardados = [];
 $imagenesGuardadas = [];
-// Transvaginal toma el texto de su propio registro y las imágenes del de la Ginecológica.
+$medidasGuardadas = [];
+// Transvaginal toma el texto de su propio registro y las imágenes del de la Ginecológica;
+// la Ginecológica toma las medidas de útero y endometrio del de la Transvaginal.
 $codigoImagenes = codigoImagenesInformeEco($plantilla);
+$codigoMedidas = codigoMedidasInformeEco($plantilla);
 $listaIds = array_map(static fn(array $paciente): int => (int) $paciente['id_paciente'], $pacientes);
 if ($listaIds !== []) {
     $marcas = implode(',', array_fill(0, count($listaIds), '?'));
     $stmt = $conexion->prepare(
         "SELECT id_postulante, codigo_estudio, resultados, imagenes
          FROM postulantes_informes_eco
-         WHERE codigo_estudio IN (?, ?) AND id_postulante IN ({$marcas})"
+         WHERE codigo_estudio IN (?, ?, ?) AND id_postulante IN ({$marcas})"
     );
-    $tipos = 'ss' . str_repeat('i', count($listaIds));
-    $parametros = array_merge([$plantilla['codigo'], $codigoImagenes], $listaIds);
+    $tipos = 'sss' . str_repeat('i', count($listaIds));
+    $parametros = array_merge([$plantilla['codigo'], $codigoImagenes, $codigoMedidas], $listaIds);
     $stmt->bind_param($tipos, ...$parametros);
     $stmt->execute();
     foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $fila) {
+        $decodificado = json_decode($fila['resultados'], true);
+        if (!is_array($decodificado)) $decodificado = [];
         if ($fila['codigo_estudio'] === $plantilla['codigo']) {
-            $decodificado = json_decode($fila['resultados'], true);
-            if (is_array($decodificado)) $guardados[(int) $fila['id_postulante']] = $decodificado;
+            $guardados[(int) $fila['id_postulante']] = $decodificado;
         }
         if ($fila['codigo_estudio'] === $codigoImagenes) {
             $imagenesGuardadas[(int) $fila['id_postulante']] = imagenesInformeEco($fila['imagenes']);
+        }
+        if ($fila['codigo_estudio'] === $codigoMedidas && is_array($decodificado['medidas'] ?? null)) {
+            $medidasGuardadas[(int) $fila['id_postulante']] = $decodificado['medidas'];
         }
     }
 }
@@ -95,10 +102,12 @@ $css = '<style>
     .eco-field { margin: 0 0 2mm; text-align: justify; }
     .eco-field-label { font-weight: bold; }
     .eco-field-label.underlined { text-decoration: underline; }
-    .eco-section-heading { font-size: 14pt; font-weight: bold; margin: 5mm 0 3mm; text-decoration: underline; }
+    /* Títulos y lista de conclusión solo los usa Mamaria: espacios ajustados para que su texto
+       largo (conductos, retroareolar, axila) no achique la imagen que va debajo del sello. */
+    .eco-section-heading { font-size: 14pt; font-weight: bold; margin: 3.5mm 0 2mm; text-decoration: underline; }
     .eco-conclusion-title { font-size: 13pt; font-weight: bold; margin: 7mm 0 5mm; text-decoration: underline; }
     .eco-conclusion-title.boxed { border: 1mm solid #000; border-radius: 4mm; margin-left: auto; margin-right: auto; padding: 3mm 8mm; text-align: center; text-decoration: none; width: 34%; }
-    .eco-conclusion-list { font-weight: bold; margin: 0 0 7mm 9mm; padding-left: 6mm; }
+    .eco-conclusion-list { font-weight: bold; margin: 0 0 2mm 9mm; padding-left: 6mm; }
     .eco-conclusion-list li { margin-bottom: 1.5mm; }
     .eco-conclusion-text { font-weight: bold; margin: 0 0 8mm; text-align: justify; white-space: pre-line; }
     .eco-signoff { margin-top: 6mm; text-align: center; }
@@ -123,7 +132,8 @@ foreach ($pacientes as $indice => $paciente) {
     $resultado = normalizarResultadoInformeEco(
         $plantilla,
         $guardados[(int) $paciente['id_paciente']] ?? [],
-        ['id' => (int) $paciente['id_paciente'], 'edad' => (int) $paciente['edad']]
+        ['id' => (int) $paciente['id_paciente'], 'edad' => (int) $paciente['edad']],
+        $medidasGuardadas[(int) $paciente['id_paciente']] ?? []
     );
     $imagenesPaciente = [];
     if ($incluirImagenes) {
@@ -179,7 +189,7 @@ function htmlCuerpoEco(array $plantilla, array $paciente, array $resultado, stri
     $campos = $plantilla['campos'];
     for ($i = 0, $total = count($campos); $i < $total; $i++) {
         $campo = $campos[$i];
-        $valor = nl2br(ecoHtml($resultado['campos'][$campo['clave']] ?? ''));
+        $valor = nl2br(ecoHtml(textoCampoInformeEco($resultado, $campo['clave'])));
         $etiqueta = ecoHtml($campo['etiqueta']);
         if ($campo['tipo'] === 'medida') {
             // Las medidas consecutivas del mismo grupo forman un solo bloque (diámetros uterinos).
@@ -232,7 +242,7 @@ function htmlMedidasEco(array $primero, array $campos, array $resultado): string
             : '';
         $filas .= '<tr>' . $titulo
             . '<td style="padding:0 0 0.6mm; width:24%;">' . ecoHtml($campo['etiqueta']) . '</td>'
-            . '<td style="padding:0 0 0.6mm;">: ' . ecoHtml($resultado['campos'][$campo['clave']] ?? '') . '</td></tr>';
+            . '<td style="padding:0 0 0.6mm;">: ' . ecoHtml(textoCampoInformeEco($resultado, $campo['clave'])) . '</td></tr>';
     }
     return '<table style="border-collapse:collapse; font-family:timesnewroman, freeserif, serif; font-size:11pt; margin:1mm 0 3mm; width:100%;">'
         . $filas . '</table>';

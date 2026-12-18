@@ -138,46 +138,44 @@ function obtenerDetalleEco(mysqli $db): void
     $id = (int) ($_GET['id_postulante'] ?? 0);
     $paciente = exigirPostulanteActivoEco($db, $id, $plantilla);
 
-    $stmt = $db->prepare(
-        'SELECT resultados, imagenes, actualizado_en
-         FROM postulantes_informes_eco
-         WHERE id_postulante = ? AND codigo_estudio = ?'
-    );
-    $stmt->bind_param('is', $id, $plantilla['codigo']);
-    $stmt->execute();
-    $fila = $stmt->get_result()->fetch_assoc();
+    $fila = filaInformeEco($db, $id, $plantilla['codigo']);
     $guardado = $fila !== null;
-    $resultado = $guardado ? json_decode($fila['resultados'], true, 512, JSON_THROW_ON_ERROR) : [];
-    $resultado = normalizarResultadoInformeEco($plantilla, is_array($resultado) ? $resultado : [], $paciente);
+    $resultado = $guardado ? resultadosFilaEco($fila) : [];
+    // Ginecológica toma las medidas de la Transvaginal; Transvaginal, las imágenes de la Ginecológica.
+    $codigoMedidas = codigoMedidasInformeEco($plantilla);
+    $filaMedidas = $codigoMedidas === $plantilla['codigo'] ? $fila : filaInformeEco($db, $id, $codigoMedidas);
+    $medidasGuardadas = medidasFilaEco($filaMedidas);
+    $resultado = normalizarResultadoInformeEco($plantilla, $resultado, $paciente, $medidasGuardadas);
 
-    // Transvaginal muestra las imágenes de la Ginecológica.
     $codigoImagenes = codigoImagenesInformeEco($plantilla);
-    $imagenes = $fila['imagenes'] ?? null;
-    if ($codigoImagenes !== $plantilla['codigo']) {
-        $stmt->bind_param('is', $id, $codigoImagenes);
-        $stmt->execute();
-        $imagenes = $stmt->get_result()->fetch_assoc()['imagenes'] ?? null;
-    }
+    $filaImagenes = $codigoImagenes === $plantilla['codigo'] ? $fila : filaInformeEco($db, $id, $codigoImagenes);
 
-    $ayudas = !empty($plantilla['generador']) ? ayudaMedidasTransvaginalEco((int) $paciente['edad']) : [];
+    $ayudas = ayudaMedidasInformeEco($plantilla, (int) $paciente['edad']);
+    $compartidas = medidasCompartidasInformeEco($plantilla);
     $campos = array_map(static fn(array $campo): array => [
         'clave' => $campo['clave'],
         'etiqueta' => $campo['etiqueta'],
         'tipo' => $campo['tipo'],
         'grupo' => $campo['grupo'] ?? null,
-        'ayuda' => $ayudas[$campo['clave']] ?? null,
+        'medidas' => array_map(static fn(string $clave, string $etiqueta): array => [
+            'clave' => $clave,
+            'etiqueta' => $etiqueta,
+            'ayuda' => $ayudas[$clave] ?? null,
+            'compartida_con' => $compartidas[$clave] ?? [],
+        ], array_keys($campo['medidas'] ?? []), array_values($campo['medidas'] ?? [])),
     ], $plantilla['campos']);
 
     responderJson([
         'status' => 'ok',
         'guardado' => $guardado,
         'actualizado_en' => $fila['actualizado_en'] ?? null,
-        'imagenes' => imagenesInformeEco($imagenes),
+        'imagenes' => imagenesInformeEco($filaImagenes['imagenes'] ?? null),
+        'medidas_sin_guardar' => medidasPlantillaInformeEco($plantilla) !== []
+            && medidasSinGuardarInformeEco($plantilla, $medidasGuardadas),
         'plantilla' => [
             'codigo' => $plantilla['codigo'],
             'nombre' => $plantilla['nombre'],
             'imagenes_de' => $plantilla['imagenes_de'] ?? null,
-            'generado' => !empty($plantilla['generador']),
             'campos' => $campos,
         ],
         'paciente' => ['edad' => (int) $paciente['edad']],
@@ -200,10 +198,61 @@ function guardarResultadoEco(mysqli $db, array $identidad): void
         responderJson(['status' => 'error', 'mensaje' => 'El formato de resultados no es válido.'], 400);
     }
     $resultado = normalizarResultadoInformeEco($plantilla, $recibido, $paciente);
-    $resultadoJson = json_encode($resultado, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     $actor = (int) $identidad['id_usuario'];
     $codigo = $plantilla['codigo'];
-    // Solo actualiza el texto; las imágenes se gestionan en guardarImagenesEco().
+    $codigoMedidas = codigoMedidasInformeEco($plantilla);
+
+    $db->begin_transaction();
+    try {
+        if ($codigoMedidas !== $codigo) {
+            // Medidas compartidas (Ginecológica): se guardan en el estudio dueño, así los dos
+            // informes muestran siempre los mismos valores. Se conservan las demás medidas suyas.
+            $duena = filaInformeEco($db, $id, $codigoMedidas, true);
+            $resultadoDuena = $duena !== null ? resultadosFilaEco($duena) : [];
+            $resultadoDuena['medidas'] = array_merge(medidasFilaEco($duena) ?? [], $resultado['medidas']);
+            guardarResultadosFilaEco($db, $id, $codigoMedidas, $resultadoDuena, $actor);
+            unset($resultado['medidas']);
+        }
+        guardarResultadosFilaEco($db, $id, $codigo, $resultado, $actor);
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollback();
+        throw $e;
+    }
+    responderJson(['status' => 'ok', 'mensaje' => 'Resultado ECO guardado.']);
+}
+
+/** Fila guardada de un estudio del postulante, o null. Con $bloquear la reserva hasta el commit. */
+function filaInformeEco(mysqli $db, int $id, string $codigo, bool $bloquear = false): ?array
+{
+    $stmt = $db->prepare(
+        'SELECT resultados, imagenes, actualizado_en
+         FROM postulantes_informes_eco
+         WHERE id_postulante = ? AND codigo_estudio = ?' . ($bloquear ? ' FOR UPDATE' : '')
+    );
+    $stmt->bind_param('is', $id, $codigo);
+    $stmt->execute();
+    return $stmt->get_result()->fetch_assoc() ?: null;
+}
+
+function resultadosFilaEco(array $fila): array
+{
+    $resultado = json_decode((string) $fila['resultados'], true, 512, JSON_THROW_ON_ERROR);
+    return is_array($resultado) ? $resultado : [];
+}
+
+/** Medidas guardadas en la fila; null si no hay fila o no tiene medidas. */
+function medidasFilaEco(?array $fila): ?array
+{
+    if ($fila === null) return null;
+    $medidas = resultadosFilaEco($fila)['medidas'] ?? null;
+    return is_array($medidas) ? $medidas : null;
+}
+
+/** Guarda solo el texto/medidas; las imágenes se gestionan en guardarImagenesEco(). */
+function guardarResultadosFilaEco(mysqli $db, int $id, string $codigo, array $resultado, int $actor): void
+{
+    $json = json_encode($resultado, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     $stmt = $db->prepare(
         'INSERT INTO postulantes_informes_eco
             (id_postulante, codigo_estudio, resultados, actualizado_por)
@@ -213,9 +262,8 @@ function guardarResultadoEco(mysqli $db, array $identidad): void
             actualizado_por = VALUES(actualizado_por),
             actualizado_en = CURRENT_TIMESTAMP'
     );
-    $stmt->bind_param('issi', $id, $codigo, $resultadoJson, $actor);
+    $stmt->bind_param('issi', $id, $codigo, $json, $actor);
     $stmt->execute();
-    responderJson(['status' => 'ok', 'mensaje' => 'Resultado ECO guardado.']);
 }
 
 function guardarImagenesEco(mysqli $db, array $identidad): void
@@ -224,12 +272,10 @@ function guardarImagenesEco(mysqli $db, array $identidad): void
     // Un estudio sin imágenes propias (Transvaginal) guarda en el que las comparte (Ginecológica).
     $plantilla = exigirPlantillaEco(codigoImagenesInformeEco($plantilla));
     $id = (int) ($_POST['id_postulante'] ?? 0);
-    $paciente = exigirPostulanteActivoEco($db, $id, $plantilla);
-    // Si el informe aún no tiene texto guardado se crea con los valores por defecto.
-    $resultadoJson = json_encode(
-        normalizarResultadoInformeEco($plantilla, [], $paciente),
-        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
-    );
+    exigirPostulanteActivoEco($db, $id, $plantilla);
+    // Si el informe aún no existe se crea sin texto: se usa el de la plantilla (y las medidas
+    // generadas para el postulante) hasta que alguien lo edite y guarde.
+    $resultadoJson = '{}';
 
     $stmtAnterior = $db->prepare(
         'SELECT imagenes

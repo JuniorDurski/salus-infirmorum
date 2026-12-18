@@ -360,10 +360,9 @@ function guardarImagenLoteEco(mysqli $db, ZipArchive $zip, string $entrada, int 
             throw new RuntimeException('no se pudo procesar la imagen.');
         }
 
-        $resultadoJson = json_encode(
-            normalizarResultadoInformeEco(plantillaInformeEco($codigo), []),
-            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
-        );
+        // Si el informe aún no existe se crea sin texto: se usa el de la plantilla (y las medidas
+        // generadas para el postulante) hasta que alguien lo edite y guarde.
+        $resultadoJson = '{}';
         // Solo reemplaza la primera imagen: el texto del informe y las demás imágenes se conservan.
         $imagenesActuales[0] = $rutaRelativa;
         $imagenesJson = json_encode(array_values($imagenesActuales), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
