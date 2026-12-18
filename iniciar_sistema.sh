@@ -18,7 +18,9 @@ CF_CONFIG="$CF_DIR/config.yml"
 CF_LOG="$CF_DIR/salus-tunel.log"
 TUNEL="salus"
 URL_PUBLICA="https://salus.isidorustech.com"
-PUERTO_TUNEL=8090
+PUERTO_TUNEL=8090          # sitio interno que usa cloudflared
+PUERTO_LOCAL=8080          # sitio para el WiFi / red local
+NOMBRE_PC=$(hostname | tr '[:upper:]' '[:lower:]')
 
 if ! command -v cygpath >/dev/null 2>&1; then
     echo "Este script necesita Git Bash (no el bash de WSL)."
@@ -116,8 +118,8 @@ iniciar_apache() {
     pid80=$(pid_en_puerto 80)
     if [ -n "$pid80" ] && [ "$(nombre_proceso "$pid80")" = "httpd.exe" ]; then
         verde "Apache ya esta corriendo (puerto 80)."
-        if [ -z "$(pid_en_puerto $PUERTO_TUNEL)" ]; then
-            amarillo "Pero no escucha en $PUERTO_TUNEL (sitio del tunel). Reiniciando Apache..."
+        if [ -z "$(pid_en_puerto $PUERTO_TUNEL)" ] || [ -z "$(pid_en_puerto $PUERTO_LOCAL)" ]; then
+            amarillo "Pero no escucha en $PUERTO_TUNEL/$PUERTO_LOCAL (tunel/WiFi). Reiniciando Apache..."
             taskkill //F //IM httpd.exe >/dev/null 2>&1
             sleep 2
         else
@@ -127,6 +129,21 @@ iniciar_apache() {
         rojo "El puerto 80 esta ocupado por '$(nombre_proceso "$pid80")' (PID $pid80)."
         rojo "Suele ser IIS, Skype o 'System' (World Wide Web Publishing). Detengalo y reintente."
         return 1
+    fi
+
+    # Correccion: el puerto del WiFi ocupado (p. ej. el viejo "php -S 0.0.0.0:8080")
+    local pid_local
+    pid_local=$(pid_en_puerto $PUERTO_LOCAL)
+    if [ -n "$pid_local" ] && [ "$(nombre_proceso "$pid_local")" != "httpd.exe" ]; then
+        if [ "$(nombre_proceso "$pid_local")" = "php.exe" ]; then
+            amarillo "Cerrando el servidor PHP antiguo del puerto $PUERTO_LOCAL (ahora lo atiende Apache)."
+            taskkill //F //PID "$pid_local" >/dev/null 2>&1
+            sleep 1
+        else
+            rojo "El puerto $PUERTO_LOCAL esta ocupado por '$(nombre_proceso "$pid_local")' (PID $pid_local)."
+            rojo "Cierre ese programa y vuelva a ejecutar."
+            return 1
+        fi
     fi
 
     # Correccion: httpd.pid viejo
@@ -149,6 +166,7 @@ iniciar_apache() {
     if esperar_puerto 80 20; then
         verde "Apache iniciado."
         esperar_puerto $PUERTO_TUNEL 5 || amarillo "Aviso: el puerto $PUERTO_TUNEL (tunel) no esta escuchando."
+        esperar_puerto $PUERTO_LOCAL 5 || amarillo "Aviso: el puerto $PUERTO_LOCAL (WiFi) no esta escuchando."
         return 0
     fi
     rojo "Apache no pudo iniciar. Ultimas lineas de error.log:"
@@ -257,6 +275,10 @@ if [ $SOLO_LOCAL -eq 0 ]; then
 fi
 
 IP=$(ip_lan)
+URL_LOCAL="http://localhost:$PUERTO_LOCAL/"
+c=$(codigo_http "http://127.0.0.1:$PUERTO_LOCAL/login.php" 8)
+[[ "$c" =~ ^(200|301|302)$ ]] || amarillo "Aviso: el sitio local :$PUERTO_LOCAL respondio con codigo $c."
+
 titulo "SISTEMA ACTIVO"
 if [ "$MODO" = "internet" ]; then
     verde  " Modo: INTERNET (desde cualquier lugar)"
@@ -264,11 +286,18 @@ if [ "$MODO" = "internet" ]; then
     echo   "   Registro del tunel: $(win "$CF_LOG")"
     ABRIR="$URL_PUBLICA/"
 else
-    amarillo " Modo: LOCAL (el tunel de Internet NO esta activo)"
-    ABRIR="http://localhost/$PROYECTO/"
+    if proceso_corriendo cloudflared.exe; then
+        amarillo " Modo: LOCAL (el tunel de Internet sigue corriendo de antes)"
+    else
+        amarillo " Modo: LOCAL (el tunel de Internet NO esta activo)"
+    fi
+    ABRIR="$URL_LOCAL"
 fi
-echo   " En esta computadora:  http://localhost/$PROYECTO/"
-[ -n "$IP" ] && echo " En el mismo WiFi:     http://$IP/$PROYECTO/  (si el firewall lo permite)"
+echo
+echo " En esta computadora:  $URL_LOCAL"
+echo " En el mismo WiFi (direccion fija, no cambia aunque cambie la IP):"
+verde "                       http://$NOMBRE_PC.local:$PUERTO_LOCAL/"
+[ -n "$IP" ] && echo " Por IP (puede cambiar): http://$IP:$PUERTO_LOCAL/"
 echo
 echo " Apache, MySQL y el tunel quedan corriendo en segundo plano."
 echo " Para detenerlos: panel de XAMPP, o  taskkill /F /IM cloudflared.exe"

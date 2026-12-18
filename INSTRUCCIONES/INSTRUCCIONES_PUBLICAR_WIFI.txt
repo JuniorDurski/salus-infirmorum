@@ -63,29 +63,19 @@ Si la regla ya existe, no vuelva a crearla. Para habilitarla ejecute:
 Enable-NetFirewallRule -DisplayName "Salus Infirmorum - WiFi"
 
 
-PASO 3 - INICIAR MYSQL
-----------------------
-1. Abra el panel de control de XAMPP.
-2. Presione Start en MySQL.
-3. Apache no es obligatorio para el comando del paso 4.
+PASO 3 Y 4 - INICIAR EL SISTEMA
+-------------------------------
+Haga doble clic en el acceso directo del Escritorio "Iniciar Salus Infirmorum"
+(o en C:\xampp\htdocs\salus-infirmorum\iniciar_sistema.bat).
 
-
-PASO 4 - INICIAR EL SERVIDOR DEL PROYECTO
-------------------------------------------
-Abra una ventana normal de PowerShell y ejecute:
-
-cd C:\xampp\htdocs\salus-infirmorum
-C:\xampp\php\php.exe -S 0.0.0.0:8080 -t .
-
-Debe aparecer un mensaje similar a:
-
-PHP Development Server (http://0.0.0.0:8080) started
+Inicia MySQL y Apache. Apache atiende el puerto 8080 para el WiFi (sitio
+configurado al final de C:\xampp\apache\conf\extra\httpd-vhosts.conf, con las
+carpetas privadas bloqueadas). Ya no se usa "php -S 0.0.0.0:8080".
+Al terminar muestra las direcciones para entrar.
 
 IMPORTANTE:
-- No escriba 0.0.0.0 en el navegador. Es solamente la dirección de escucha.
-- Mantenga abierta esta ventana mientras otras personas utilizan el sistema.
-- Para detener el servidor presione Ctrl+C en esta ventana.
-- La computadora y MySQL deben permanecer encendidos.
+- No hace falta dejar ninguna ventana abierta.
+- La computadora debe permanecer encendida.
 
 
 PASO 5 - ENTRAR DESDE UN CELULAR O OTRA COMPUTADORA
