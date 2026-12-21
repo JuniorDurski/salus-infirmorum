@@ -490,7 +490,12 @@ table { border-collapse: collapse; }
 .estado-cita { --color-estado: var(--muted); display: inline-flex; align-items: center; gap: 7px; font-size: .84rem; font-weight: 700; white-space: nowrap; }
 .estado-cita::before { content: ""; flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: var(--color-estado); }
 .acciones-pagina { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.acciones-pagina > input[type="search"] { flex: 0 0 290px; }
+/* En PC van siempre en una sola línea: si falta lugar se angosta el buscador. */
+@media (min-width: 821px) {
+    .page-header > .acciones-pagina { flex-wrap: nowrap; max-width: 100%; }
+    .page-header > .acciones-pagina > input[type="search"]:not([hidden]) { flex: 0 1 auto; width: 290px; min-width: 150px; }
+    .acciones-pagina button { white-space: nowrap; }
+}
 .sin-corte, [aria-haspopup="menu"] { white-space: nowrap; }
 .acciones-juntas { flex-wrap: nowrap; }
 .tabla-compacta { min-width: 0; }

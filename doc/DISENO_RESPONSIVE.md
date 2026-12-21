@@ -124,6 +124,10 @@ Varias opciones de impresión o exportación se juntan en un desplegable, solo e
 
 `solo-pc` y `solo-movil` muestran un elemento en un solo tamaño.
 
+**Encabezado de la página:** buscador, filtro y botones van en `<div class="acciones-pagina">` dentro
+de `.page-header`, sin estilos en línea. En PC quedan siempre en una sola línea; si falta lugar se
+angosta el buscador.
+
 ## 6. Ventanas emergentes
 
 Usar siempre la misma estructura; el tamaño en celular sale solo:

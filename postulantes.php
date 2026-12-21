@@ -16,8 +16,8 @@ include 'menu.php';
 
 <div class="page-header">
     <div><span class="eyebrow">Postulantes · Gestión</span><h1>Postulantes</h1><p>Registro de postulantes, pagos y saldos por escuela.</p></div>
-    <div class="acciones-pagina" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center">
-        <input id="filtroPacientes" type="search" data-texto-movil="Nombre, CI o código" placeholder="Buscar nombre, documento o código…" style="min-width:260px; width:auto">
+    <div class="acciones-pagina">
+        <input id="filtroPacientes" type="search" data-texto-movil="Nombre, CI o código" placeholder="Buscar nombre, documento o código…">
         <div class="menu-exportar" data-menu-impresion="Exportar">
         <select id="tipoExportacion" aria-label="Tipo de informe" style="width:auto">
             <option value="lista">Lista de postulantes</option>
