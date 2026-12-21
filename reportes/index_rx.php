@@ -17,7 +17,7 @@ $designacion = mb_strtoupper(trim((string) ($_POST['designacion'] ?? '')), 'UTF-
 // Conserva el mismo catálogo de escuelas utilizado por el enrutador de Laboratorio.
 // Los destinos quedan explícitos para poder incorporar diseños RX distintos por escuela.
 $mapaInformes = [
-    'ACADEMIL' => 'informe_rx.php',
+    'ACADEMIL' => 'informe_rx_academil.php',
     'ISEPOL' => 'informe_rx.php',
     'ACADEPOL' => 'informe_rx.php',
     'COLEPOL' => 'informe_rx.php',

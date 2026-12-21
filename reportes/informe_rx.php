@@ -88,6 +88,10 @@ foreach ($pacientes as $indice => $paciente) {
     $edad = htmlspecialchars((string) $paciente['edad'], ENT_QUOTES, 'UTF-8');
     $documento = htmlspecialchars((string) $paciente['ci'], ENT_QUOTES, 'UTF-8');
     $codigo = htmlspecialchars(trim((string) ($paciente['codigo_paciente'] ?? '')), ENT_QUOTES, 'UTF-8');
+    $escuela = mb_strtoupper(trim((string) ($paciente['escuela'] ?? '')), 'UTF-8');
+    $tituloTorax = $escuela === 'DISERGEMIL'
+        ? 'RADIOGRAFÍA DE TÓRAX PA Y LATERAL'
+        : 'RADIOGRAFÍA DE TÓRAX PA';
     // Siempre hay código: el cargado a mano o el generado "NNN-ID".
     $celdaCodigo = '<td class="rx-patient-secondary-label" width="9%"><b>COD</b></td><td class="rx-patient-secondary-separator" width="3%">:</td><td class="rx-patient-secondary-value" width="33%">' . $codigo . '</td>';
 
@@ -116,7 +120,7 @@ foreach ($pacientes as $indice => $paciente) {
         </table>
         <div class="rx-patient-rule"></div>
 
-        <div class="rx-study-title">RADIOGRAFÍA DE TÓRAX PA</div>
+        <div class="rx-study-title">' . $tituloTorax . '</div>
         <div class="rx-report-title">INFORME RADIOLÓGICO:</div>
 
         <ul class="rx-findings">

@@ -20,13 +20,13 @@ include 'menu.php';
 
 <section class="card" style="margin-top:12px">
     <div class="card-header"><div><h2>Resultados</h2><p class="help-text" id="resumen">Use los filtros para comenzar.</p></div>
-        <div class="acciones-impresion">
+        <div class="acciones-impresion" data-menu-impresion="Imprimir">
             <button type="button" class="btn-secondary btn-print" onclick="imprimirTodo()">Imprimir todos</button>
             <button type="button" class="btn-secondary btn-print" onclick="imprimirTarjeta()">Tarjetas Rh</button>
             <button type="button" class="btn-secondary btn-print" onclick="imprimirDrogas()">5 Drogas</button>
         </div>
     </div>
-    <div class="table-wrap"><table class="data-table">
+    <div class="table-wrap"><table class="data-table tabla-movil">
         <thead><tr><th>Paciente</th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th>Rh</th><th></th></tr></thead>
         <tbody id="tabla"><tr><td colspan="6" class="empty-state">No se realizó ninguna búsqueda.</td></tr></tbody>
     </table></div>
@@ -66,7 +66,7 @@ async function buscar(){
             <td><strong>${Salus.escape(Salus.ordenNombre(p))}</strong><br><small>${Salus.escape(p.codigo_informe || '')}</small></td><td>${Salus.escape(Salus.cedula(p.ci))}</td>
             <td>${Salus.escape(p.edad)} años<br><small>${Salus.escape(p.sexo)}</small></td><td>${Salus.escape(p.escuela||'—')}</td>
             <td><span class="badge badge-muted">${Salus.escape(formatoGrupoSanguineo(p.grupo_sanguineo)||'—')}</span></td>
-            <td><button class="btn-small btn-secondary btn-print" onclick="imprimirUno(${Number(p.id_postulante)})">Imprimir individualmente</button></td>
+            <td><button class="btn-small btn-secondary btn-print" onclick="imprimirUno(${Number(p.id_postulante)})"><span>Imprimir<span class="solo-pc"> individualmente</span></span></button></td>
         </tr>`).join(''):'<tr><td colspan="6" class="empty-state">No hay coincidencias para esos filtros.</td></tr>';
     }catch(error){Salus.toast(error.message,'error');}
 }

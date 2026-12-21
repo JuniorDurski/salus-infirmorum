@@ -46,7 +46,7 @@ include 'menu.php';
             <button type="button" class="btn-secondary btn-print" onclick="imprimirTodosAudiometria()">Imprimir todos</button>
         </div>
     </div>
-    <div class="table-wrap"><table class="data-table">
+    <div class="table-wrap"><table class="data-table tabla-movil">
         <thead><tr><th>Postulante</th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th>DX</th><th></th></tr></thead>
         <tbody id="tabla"><tr><td colspan="6" class="empty-state">No se realizó ninguna búsqueda.</td></tr></tbody>
     </table></div>
@@ -135,7 +135,7 @@ function renderAudiometria() {
             <td>${Salus.escape(paciente.edad)} años<br><small>${Salus.escape(paciente.sexo)}</small></td>
             <td>${Salus.escape(paciente.escuela || '—')}</td>
             <td>${estado}</td>
-            <td><div class="table-actions">${editar}<button class="btn-small btn-secondary btn-print" type="button" onclick="enviarInformeAudiometria([${id}])">Imprimir individualmente</button></div></td>
+            <td><div class="table-actions">${editar}<button class="btn-small btn-secondary btn-print" type="button" onclick="enviarInformeAudiometria([${id}])"><span>Imprimir<span class="solo-pc"> individualmente</span></span></button></div></td>
         </tr>`;
     }).join('');
 }

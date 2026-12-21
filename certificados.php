@@ -66,6 +66,7 @@ include 'menu.php';
 .cert-texto-rico p { margin: 0 0 12px; }
 .cert-texto-rico ul, .cert-texto-rico ol { margin: 0 0 12px; padding-left: 26px; }
 .cert-estado { display: inline-flex; flex-wrap: wrap; gap: 5px; max-width: 330px; }
+@media (max-width: 820px) { .cert-encabezado { flex-wrap: wrap !important; } }
 @media (max-width: 700px) { .cert-editor-grid, .cert-opcion { grid-template-columns: 1fr; } }
 </style>
 
@@ -98,7 +99,7 @@ include 'menu.php';
 <section class="card" style="margin-top:12px">
     <div class="card-header cert-encabezado" id="encabezadoResultados">
         <div class="cert-resumen"><h2>Resultados</h2><p class="help-text" id="resumen">Use los filtros para buscar postulantes.</p></div>
-        <div class="acciones-impresion">
+        <div class="acciones-impresion" data-menu-impresion="Imprimir todos">
             <span class="eco-print-label">Imprimir todos:</span>
             <span id="botonesImpresion">
                 <?php foreach ($catalogoCertificados as $certificado): ?>
@@ -107,7 +108,7 @@ include 'menu.php';
             </span>
         </div>
     </div>
-    <div class="table-wrap"><table class="data-table">
+    <div class="table-wrap"><table class="data-table tabla-movil">
         <thead><tr><th>Postulante</th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th>Certificados editados</th><th></th></tr></thead>
         <tbody id="tabla"><tr><td colspan="6" class="empty-state">No se realizó ninguna búsqueda.</td></tr></tbody>
     </table></div>
@@ -230,6 +231,7 @@ function avisar(mensaje, tipo = 'ok') {
 function acomodarBotones() {
     const pasos = ['sin-resumen', 'compacto', 'en-filas'];
     encabezadoResultados.classList.remove(...pasos);
+    if (window.matchMedia('(max-width: 820px)').matches) return; // En celulares van en un menú desplegable.
     for (const paso of pasos) {
         if (encabezadoResultados.scrollWidth <= encabezadoResultados.clientWidth) return;
         encabezadoResultados.classList.add(paso);
@@ -296,7 +298,7 @@ function renderTabla() {
             <td>${Salus.escape(postulante.edad)} años<br><small>${Salus.escape(postulante.sexo)}</small></td>
             <td>${Salus.escape(postulante.escuela || '—')}</td>
             <td>${estado}</td>
-            <td><div class="table-actions">${editar}<button class="btn-small btn-secondary btn-print" type="button" onclick="abrirImpresion(${id})">Imprimir individualmente</button></div></td>
+            <td><div class="table-actions">${editar}<button class="btn-small btn-secondary btn-print" type="button" onclick="abrirImpresion(${id})"><span>Imprimir<span class="solo-pc"> individualmente</span></span></button></div></td>
         </tr>`;
     }).join('');
 }

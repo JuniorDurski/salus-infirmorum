@@ -33,7 +33,7 @@ include 'menu.php';
 .ergo-tabla .ergo-col-etapa { min-width: 95px; }
 .ergo-tabla .ergo-col-comentario { min-width: 140px; }
 .ergo-tabla .ergo-col-fija { color: var(--muted, #64748b); font-size: .78rem; white-space: nowrap; }
-.eco-calculado { background: var(--surface-muted, #f8fafc); border: 1px solid var(--border); border-radius: 8px; font-weight: 600; min-height: 34px; padding: 7px 10px; }
+.eco-calculado { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; font-weight: 600; min-height: 34px; padding: 7px 10px; }
 .cardio-image-agregar { align-items: center; border: 1px dashed var(--border); border-radius: 12px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin-bottom: 14px; padding: 12px 14px; }
 .cardio-image-editor { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .cardio-image-vacio { color: var(--muted, #64748b); grid-column: 1 / -1; margin: 0; padding: 18px; text-align: center; }
@@ -77,13 +77,13 @@ include 'menu.php';
 <section class="card" style="margin-top:12px">
     <div class="card-header">
         <div><h2>Resultados</h2><p class="help-text" id="resumen">Use los filtros para buscar postulantes.</p></div>
-        <div class="acciones-impresion">
-            <span>Imprimir todos:</span>
+        <div class="acciones-impresion" data-menu-impresion="Imprimir todos">
+            <span class="eco-print-label">Imprimir todos:</span>
             <span id="botonesImpresionCardio"></span>
         </div>
     </div>
-    <div class="table-wrap"><table class="data-table">
-        <thead><tr><th>Postulante</th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th title="Estudios con resultados editados y guardados">Editados</th><th></th></tr></thead>
+    <div class="table-wrap"><table class="data-table tabla-movil">
+        <thead><tr><th>Postulante</th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th data-etiqueta="Estudios editados" title="Estudios con resultados editados y guardados">Editados</th><th></th></tr></thead>
         <tbody id="tabla"><tr><td colspan="6" class="empty-state">No se realizó ninguna búsqueda.</td></tr></tbody>
     </table></div>
 </section>
@@ -255,7 +255,7 @@ function renderCardio() {
             <td>${Salus.escape(paciente.edad)} años<br><small>${Salus.escape(paciente.sexo)}</small></td>
             <td>${Salus.escape(paciente.escuela || '—')}</td>
             <td>${cantidadGuardadosCardio(paciente)}</td>
-            <td><div class="table-actions">${editar}<button class="btn-small btn-secondary btn-print" type="button" onclick="abrirSeleccionCardio(${id}, 'imprimir')">Imprimir individualmente</button></div></td>
+            <td><div class="table-actions">${editar}<button class="btn-small btn-secondary btn-print" type="button" onclick="abrirSeleccionCardio(${id}, 'imprimir')"><span>Imprimir<span class="solo-pc"> individualmente</span></span></button></div></td>
         </tr>`;
     }).join('');
 }

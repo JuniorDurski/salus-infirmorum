@@ -94,13 +94,13 @@ include 'menu.php';
             <button type="button" class="btn-small btn-secondary btn-upload" onclick="abrirLoteEco()" title="Subir el comprimido (.zip, .rar, .7z…) del ecógrafo con una carpeta por postulante">Cargar comprimido</button>
             <?php endif; ?>
         </div>
-        <div class="eco-print-actions acciones-impresion">
+        <div class="eco-print-actions acciones-impresion" data-menu-impresion="Imprimir todos">
             <span class="eco-print-label">Imprimir todos:</span>
             <span id="botonesImpresionEco"></span>
         </div>
     </div>
-    <div class="table-wrap"><table class="data-table">
-        <thead><tr><th>Postulante</th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th title="Estudios con al menos una imagen cargada">Cant.</th><th></th></tr></thead>
+    <div class="table-wrap"><table class="data-table tabla-movil">
+        <thead><tr><th>Postulante</th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th data-etiqueta="Estudios con imagen" title="Estudios con al menos una imagen cargada">Cant.</th><th></th></tr></thead>
         <tbody id="tabla"><tr><td colspan="6" class="empty-state">No se realizó ninguna búsqueda.</td></tr></tbody>
     </table></div>
 </section>
@@ -334,7 +334,7 @@ function renderEco() {
             <td>${Salus.escape(paciente.edad)} años<br><small>${Salus.escape(paciente.sexo)}</small></td>
             <td>${Salus.escape(paciente.escuela || '—')}</td>
             <td>${cantidadImagenesEco(paciente)}</td>
-            <td><div class="table-actions">${editar}<button class="btn-small btn-secondary btn-print" type="button" onclick="abrirSeleccionEco(${id}, 'imprimir')">Imprimir individualmente</button></div></td>
+            <td><div class="table-actions">${editar}<button class="btn-small btn-secondary btn-print" type="button" onclick="abrirSeleccionEco(${id}, 'imprimir')"><span>Imprimir<span class="solo-pc"> individualmente</span></span></button></div></td>
         </tr>`;
     }).join('');
 }

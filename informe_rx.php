@@ -42,7 +42,7 @@ include 'menu.php';
         </div>
     </div>
     <div class="table-wrap">
-        <table class="data-table">
+        <table class="data-table tabla-movil">
             <thead>
                 <tr><th>Postulante</th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th></th></tr>
             </thead>
@@ -87,7 +87,7 @@ async function buscar() {
             <td>${Salus.escape(Salus.cedula(postulante.ci))}</td>
             <td>${Salus.escape(postulante.edad)} años<br><small>${Salus.escape(postulante.sexo)}</small></td>
             <td>${Salus.escape(postulante.escuela || '—')}</td>
-            <td><button class="btn-small btn-secondary btn-print" type="button" onclick="imprimirUno(${Number(postulante.id_postulante)})">Imprimir individualmente</button></td>
+            <td><button class="btn-small btn-secondary btn-print" type="button" onclick="imprimirUno(${Number(postulante.id_postulante)})"><span>Imprimir<span class="solo-pc"> individualmente</span></span></button></td>
         </tr>`).join('') : '<tr><td colspan="5" class="empty-state">No hay coincidencias para esos filtros.</td></tr>';
     } catch (error) {
         postulantesActuales = [];

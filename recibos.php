@@ -52,10 +52,20 @@ include 'menu.php';
     .recibos-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
     .recibos-toolbar > .campo:first-child { grid-column: 1 / -1; }
 }
-@media (max-width: 1200px) { .recibos-filtros { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1320px) { .recibos-filtros { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1180px) { .recibos-modal-historial .payment-layout { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .recibos-toolbar { grid-template-columns: 1fr; } }
-@media (max-width: 820px) { .recibos-filtros { grid-template-columns: 1fr; } }
+@media (max-width: 820px) {
+    .recibos-filtros { grid-template-columns: 1fr; }
+    .recibos-toolbar .acciones-impresion button { flex: 1 1 auto; }
+    /* En la tarjeta el saldo va primero. */
+    .recibos-tabla td:nth-child(6) { order: 1; }
+    .recibos-tabla td:nth-child(4) { order: 2; }
+    .recibos-tabla td:nth-child(5) { order: 3; }
+    .recibos-tabla td:nth-child(3) { order: 4; }
+    .recibos-tabla td:nth-child(7) { order: 5; }
+    .recibos-tabla td:nth-child(8) { order: 6; }
+}
 </style>
 
 <div class="page-header">
@@ -70,7 +80,7 @@ include 'menu.php';
     <div class="field-grid filtros-informe recibos-filtros">
         <div class="campo">
             <label for="reciboTexto">Nombre, documento o código</label>
-            <input type="search" id="reciboTexto" placeholder="Escriba para buscar…">
+            <input type="search" id="reciboTexto" data-texto-movil="Nombre, CI o código" placeholder="Escriba para buscar…">
         </div>
         <div class="campo">
             <label for="reciboEscuela">Escuela</label>
@@ -131,10 +141,10 @@ include 'menu.php';
     </div>
 
     <div class="table-wrap">
-        <table class="data-table recibos-tabla">
+        <table class="data-table tabla-movil con-seleccion recibos-tabla">
             <thead>
                 <tr>
-                    <th class="recibos-check"><input type="checkbox" id="reciboSeleccionarTodos" aria-label="Seleccionar todos los postulantes" disabled></th>
+                    <th class="recibos-check"><label class="check-todos"><input type="checkbox" id="reciboSeleccionarTodos" aria-label="Seleccionar todos los postulantes" disabled><span class="solo-movil">Seleccionar todos</span></label></th>
                     <th>Postulante</th>
                     <th>Fecha del estudio</th>
                     <th>Total</th>
@@ -148,6 +158,7 @@ include 'menu.php';
         </table>
     </div>
 </section>
+<div class="barra-seleccion" id="reciboBarra" hidden><button type="button" class="btn-print" id="reciboBarraImprimir"></button></div>
 
 <dialog class="modal modal-wide payment-modal recibos-modal-historial" id="modalHistorialRecibos">
     <div class="modal-header">
@@ -389,6 +400,8 @@ function actualizarSeleccionRecibos() {
     btnImprimirRecibos.textContent = seleccionados
         ? `Imprimir ${seleccionados} seleccionado(s)`
         : (total ? `Imprimir todos (${total})` : 'Imprimir recibos');
+    reciboBarra.hidden = !seleccionados;
+    reciboBarraImprimir.textContent = btnImprimirRecibos.textContent;
     actualizarVistaPrevia();
 }
 
@@ -729,6 +742,7 @@ formDescripcion.addEventListener('submit', async evento => {
     }
 });
 
+reciboBarraImprimir.addEventListener('click', () => btnImprimirRecibos.click());
 window.addEventListener('focus', refrescarTrasImprimir);
 Salus.filtrosAutomaticos([reciboTexto, reciboEscuela, reciboArreador, reciboFecha, reciboEstado], buscarRecibos);
 iniciarRecibos().then(buscarRecibos);

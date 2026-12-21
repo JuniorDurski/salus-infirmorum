@@ -4,6 +4,7 @@
     --primary-strong: #0f5146;
     --primary-soft: #e4f3ef;
     --accent: #d6a84b;
+    --warn-text: #7a5600;
     --btn-bg: #176b5b;
     --btn-bg-hover: #0f5146;
     --btn-text: #ffffff;
@@ -27,6 +28,7 @@ html { min-height: 100%; }
 body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font-size: 15px; }
 body.theme-dark {
     color-scheme: dark;
+    --warn-text: #d6a84b;
     --primary: #65c7b2;
     --primary-strong: #9ce2d3;
     --primary-soft: #163d38;
@@ -203,7 +205,7 @@ table { border-collapse: collapse; }
 .badge-danger, .estado-inactivo { color: var(--danger); }
 .badge-danger { background: var(--danger-soft); }
 .badge-muted { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
-.badge-warn { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.badge-warn { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--warn-text); }
 .code { padding: .2rem .4rem; border-radius: 6px; background: var(--surface-2); color: var(--primary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .82rem; }
 .previsualizacion, .preview-image { display: block; max-width: 210px; max-height: 120px; margin: 8px 0; border: 1px solid var(--border); border-radius: 10px; object-fit: contain; background: #fff; }
 
@@ -337,7 +339,7 @@ table { border-collapse: collapse; }
 
 @media (max-width: 1100px) {
     .stats-grid { grid-template-columns: repeat(2, 1fr); }
-    .grid-2, .seguridad-grid { grid-template-columns: 1fr; }
+    .grid-2, .seguridad-grid { grid-template-columns: minmax(0, 1fr); }
     .finance-catalog-grid { grid-template-columns: 1fr; }
     .payment-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .payment-method-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -353,7 +355,7 @@ table { border-collapse: collapse; }
     .topbar { height: 50px; padding: 0 12px; }
     .topbar-title small, .topbar-actions .profile-link { display: none; }
     .page-content { padding: 12px 12px 16px; }
-    .field-grid { grid-template-columns: 1fr; }
+    .field-grid { grid-template-columns: minmax(0, 1fr); }
     .finance-filter-grid, .payment-summary-grid, .payment-method-row { grid-template-columns: 1fr; }
     .attention-summary { grid-template-columns: 1fr; }
     .comment-form { grid-template-columns: 1fr; }
@@ -482,6 +484,83 @@ table { border-collapse: collapse; }
     .card-header:has(> .acciones-impresion) { flex-wrap: wrap; }
     .card-header > .acciones-impresion { justify-content: flex-start; margin: 0; }
     .acciones-impresion > small { text-align: left; }
+}
+
+/* ---------- Celulares y tablets ---------- */
+/* Lo que agrega app.js para pantallas chicas no se ve en PC. */
+.solo-movil, .btn-filtros, .filtros-activos, .menu-impresion-boton, .barra-seleccion { display: none; }
+@media (max-width: 820px) {
+    /* Base: 16px evita que el iPhone haga zoom al tocar un campo. */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea { font-size: 16px; }
+    button, .boton, .btn { min-height: 44px; }
+    .btn-small, .topbar-actions .btn, .topbar-actions button { min-height: 40px; }
+    .topbar-actions .icon-button { width: 40px; min-width: 40px; }
+    .topbar-title strong { overflow: hidden; text-overflow: ellipsis; }
+    .topbar-left { min-width: 0; }
+    .page-header > div { max-width: 100%; }
+    .page-header > div:first-child > p { display: none; }
+    .page-header input[type="search"] { width: 100% !important; min-width: 0 !important; }
+    .card, .panel-seguridad { padding: 14px; overflow-wrap: anywhere; }
+    .card button, .card .btn { overflow-wrap: normal; }
+    .toast-region { left: 12px; right: 12px; }
+    .toast { max-width: none; }
+    .solo-pc { display: none; }
+    .solo-movil { display: inline; }
+
+    /* Filtros: buscador a la vista; el resto se despliega con el botón. */
+    .filtros-informe.filtros-movil { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 8px; }
+    .filtros-movil > .campo { grid-column: 1 / -1; }
+    .filtros-movil > .campo:first-child { grid-column: 1; }
+    .filtros-movil > .campo:first-child label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .filtros-movil:not(.abierto) > .campo:not(:first-child), .filtros-movil > .campo-boton { display: none; }
+    .btn-filtros { display: inline-flex; grid-column: 2; grid-row: 1; }
+    .btn-filtros[aria-expanded="true"] { border-color: var(--primary); color: var(--primary); }
+    .filtros-activos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+    .filtro-activo { max-width: 100%; min-height: 36px; padding: .3rem .7rem; border-color: transparent; border-radius: 999px; background: var(--primary-soft); color: var(--text); font-size: .84rem; text-align: left; }
+    .filtro-activo:hover { background: var(--primary-soft); color: var(--text); }
+    .filtro-ver-todos { min-height: 36px; padding: .3rem .4rem; background: transparent; color: var(--primary); font-size: .84rem; }
+    .filtro-ver-todos:hover { background: transparent; color: var(--primary-strong); }
+
+    /* Impresión masiva con varias opciones: un solo botón que las despliega. */
+    .card-header > .acciones-impresion { width: 100%; max-width: none; }
+    .menu-impresion.con-menu { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .menu-impresion-boton { display: inline-flex; width: 100%; }
+    .menu-impresion.con-menu > .eco-print-label, .menu-impresion.con-menu > .rotulos-formato-etiqueta,
+    .menu-impresion.con-menu:not(.abierto) > :not(.menu-impresion-boton) { display: none; }
+    .menu-impresion.con-menu > span { display: grid !important; justify-content: stretch !important; gap: 8px; width: 100%; }
+    .menu-impresion.con-menu:not(.abierto) > span, .menu-impresion.con-menu > .eco-print-label, .menu-impresion.con-menu > .rotulos-formato-etiqueta { display: none !important; }
+    .menu-impresion.con-menu .btn-print { width: 100%; min-height: 44px; }
+    .menu-impresion.con-menu.abierto .btn-print { border-color: var(--border); background: var(--surface-2); color: var(--text); }
+
+    /* Tablas: cada fila es una tarjeta. app.js copia el título de cada columna en data-etiqueta. */
+    .table-wrap:has(> .tabla-movil) { overflow: visible; border: 0; border-radius: 0; }
+    table.data-table.tabla-movil { display: block; min-width: 0; background: transparent; }
+    .tabla-movil thead { display: none; }
+    .tabla-movil tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+    .tabla-movil tbody tr { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 10px 12px; padding: 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+    .tabla-movil tbody tr:has(.empty-state) { grid-column: 1 / -1; }
+    .tabla-movil tbody tr:has(.celda-check input:checked) { border-color: var(--primary); background: color-mix(in srgb, var(--primary-soft) 45%, var(--surface)); }
+    table.data-table.tabla-movil tbody td { display: block; width: auto; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+    .tabla-movil td[data-etiqueta]::before { content: attr(data-etiqueta); display: block; margin-bottom: 2px; color: var(--muted); font-size: .72rem; font-weight: 700; }
+    .tabla-movil tbody td.celda-principal, .tabla-movil tbody td.celda-acciones, .tabla-movil tbody td.empty-state { grid-column: 1 / -1; }
+    .tabla-movil tr:has(.celda-check) .celda-principal { padding-right: 40px !important; }
+    table.data-table.tabla-movil tbody td.celda-check { position: absolute; top: 10px; right: 10px; }
+    .tabla-movil .celda-check input, .check-todos input { width: 26px; height: 26px; margin: 0; }
+    .tabla-movil .celda-acciones .table-actions { display: flex; gap: 8px; }
+    .tabla-movil .celda-acciones button { flex: 1 1 120px; min-height: 44px; }
+    .tabla-movil .celda-acciones > button { width: 100%; }
+    /* Con selección múltiple queda visible solo "Seleccionar todos". */
+    .tabla-movil.con-seleccion thead { display: block; margin-bottom: 10px; }
+    .tabla-movil.con-seleccion thead tr { display: block; }
+    .tabla-movil.con-seleccion thead th { display: none; }
+    table.data-table.tabla-movil.con-seleccion thead th:first-child { display: block; width: auto; padding: 0 2px; border: 0; background: transparent; text-align: left !important; }
+    .check-todos { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: .88rem; letter-spacing: 0; text-transform: none; }
+
+    /* Barra fija con la acción sobre lo seleccionado. */
+    .barra-seleccion { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; display: block; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); }
+    .barra-seleccion button { width: 100%; }
+    body:has(.barra-seleccion:not([hidden])) .app-frame { padding-bottom: 76px; }
+    body:has(.barra-seleccion:not([hidden])) .toast-region { bottom: 88px; }
 }
 
 /* El atributo hidden siempre oculta, aunque el elemento tenga display propio (p. ej. botones inline-flex). */

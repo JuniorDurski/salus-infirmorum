@@ -112,8 +112,7 @@ function plantillasCertificados(): array
             'corto' => 'Dermatología',
             'texto' => '<p>En el momento de la inspección física completa y detallada, así como de una anamnesis clínica pertinente, no se identificaron alteraciones cutáneas, mucocutáneas o ungueales, ni infectocontagiosas, que sugieran la presencia de enfermedades dermatológicas activas en este momento.</p>'
                 . '<p>Se concluye que {el} paciente no presenta evidencia clínica de patología dermatológica en el momento de la evaluación.</p>'
-                . '<p>Este certificado se expide a solicitud {del} interesad{o} para los fines que estime convenientes.</p>'
-                . '<p><strong>Obs.:</strong> ………………………………………………………………………………</p>',
+                . '<p>Este certificado se expide a solicitud {del} interesad{o} para los fines que estime convenientes.</p>',
             'especialidad' => 'Dermatología',
         ],
         'CARDIOLOGIA' => [

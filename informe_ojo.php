@@ -50,13 +50,13 @@ include 'menu.php';
 <section class="card" style="margin-top:12px">
     <div class="card-header">
         <div><h2>Resultados</h2><p class="help-text" id="resumen">Use los filtros para buscar postulantes.</p></div>
-        <div class="acciones-impresion">
+        <div class="acciones-impresion" data-menu-impresion="Imprimir todos">
             <span class="eco-print-label">Imprimir todos:</span>
             <button type="button" class="btn-secondary btn-small btn-print" onclick="imprimirTodosOjo('certificacion')">Certificación Oftalmológica</button>
             <button type="button" class="btn-secondary btn-small btn-print" onclick="imprimirTodosOjo('agudeza')">Agudeza visual</button>
         </div>
     </div>
-    <div class="table-wrap"><table class="data-table">
+    <div class="table-wrap"><table class="data-table tabla-movil">
         <thead><tr><th>Postulante</th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th>Estudio</th><th></th></tr></thead>
         <tbody id="tabla"><tr><td colspan="6" class="empty-state">No se realizó ninguna búsqueda.</td></tr></tbody>
     </table></div>
@@ -176,7 +176,7 @@ function renderOjo() {
             <td>${Salus.escape(paciente.edad)} años<br><small>${Salus.escape(paciente.sexo)}</small></td>
             <td>${Salus.escape(paciente.escuela || '—')}</td>
             <td>${estado}</td>
-            <td><div class="table-actions">${editar}<button class="btn-small btn-secondary btn-print" type="button" onclick="abrirImpresionOjo(${id})">Imprimir individualmente</button></div></td>
+            <td><div class="table-actions">${editar}<button class="btn-small btn-secondary btn-print" type="button" onclick="abrirImpresionOjo(${id})"><span>Imprimir<span class="solo-pc"> individualmente</span></span></button></div></td>
         </tr>`;
     }).join('');
 }

@@ -37,24 +37,118 @@
             const texto = String(valor ?? '').trim();
             return /^\d+$/.test(texto) ? texto.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : texto;
         },
+        // Pantallas chicas: deja a la vista el buscador (primer campo) y agrega el botón
+        // "Filtros (n)" y una etiqueta por cada filtro activo. En PC no se ven.
+        filtrosMovil(campos, limpiar) {
+            const grilla = campos[0]?.closest('.filtros-informe');
+            if (!grilla) return () => {};
+            const etiqueta = campo => grilla.querySelector(`label[for="${campo.id}"]`)?.textContent.trim() || '';
+            const boton = document.createElement('button');
+            boton.type = 'button';
+            boton.className = 'btn-secondary btn-filtros';
+            boton.setAttribute('aria-expanded', 'false');
+            boton.addEventListener('click', () => {
+                boton.setAttribute('aria-expanded', String(grilla.classList.toggle('abierto')));
+            });
+            const activos = document.createElement('div');
+            activos.className = 'filtros-activos';
+            grilla.classList.add('filtros-movil');
+            grilla.appendChild(boton);
+            grilla.after(activos);
+
+            const buscador = campos[0], textoPc = buscador.placeholder;
+            const movil = window.matchMedia('(max-width: 820px)');
+            const ajustarTexto = () => { buscador.placeholder = movil.matches ? (buscador.dataset.textoMovil || etiqueta(buscador)) : textoPc; };
+            movil.addEventListener('change', ajustarTexto);
+            ajustarTexto();
+
+            const valorVisible = campo => {
+                if (campo.tagName === 'SELECT') return campo.selectedOptions[0]?.textContent.trim() || '';
+                if (campo.type !== 'date') return campo.value;
+                // El valor inicial de la fecha lo pone el servidor con el día actual.
+                return campo.value === campo.defaultValue ? 'Hoy' : campo.value.split('-').reverse().join('/');
+            };
+            return function pintar() {
+                const usados = campos.slice(1).filter(campo => campo.value);
+                boton.textContent = usados.length ? `Filtros (${usados.length})` : 'Filtros';
+                activos.replaceChildren(...usados.map(campo => {
+                    const item = document.createElement('button');
+                    item.type = 'button';
+                    item.className = 'filtro-activo';
+                    item.textContent = `${valorVisible(campo)} ×`;
+                    item.setAttribute('aria-label', `Quitar filtro ${etiqueta(campo)}: ${valorVisible(campo)}`);
+                    item.addEventListener('click', () => {
+                        campo.value = '';
+                        campo.dispatchEvent(new Event('change', { bubbles: true }));
+                    });
+                    return item;
+                }));
+                activos.hidden = !usados.length && !buscador.value;
+                const todos = document.createElement('button');
+                todos.type = 'button';
+                todos.className = 'filtro-ver-todos';
+                todos.textContent = 'Ver todos';
+                todos.addEventListener('click', limpiar);
+                activos.appendChild(todos);
+            };
+        },
+        // Copia el título de cada columna en sus celdas para que app.css pueda mostrar
+        // las filas como tarjetas. Se repite sola cuando la tabla se vuelve a cargar.
+        tablaMovil(tabla) {
+            const etiquetar = () => {
+                const columnas = [...tabla.querySelectorAll('thead th')];
+                const principal = columnas.findIndex(th => !th.querySelector('input'));
+                [...tabla.tBodies].forEach(cuerpo => [...cuerpo.rows].forEach(fila => {
+                    if (fila.cells.length !== columnas.length) return;
+                    [...fila.cells].forEach((celda, i) => {
+                        const titulo = columnas[i].dataset.etiqueta || columnas[i].textContent.trim();
+                        if (columnas[i].querySelector('input')) celda.classList.add('celda-check');
+                        else if (i === principal) celda.classList.add('celda-principal');
+                        else if (!titulo || titulo === 'Acciones') celda.classList.add('celda-acciones');
+                        else celda.dataset.etiqueta = titulo;
+                    });
+                }));
+            };
+            etiquetar();
+            [...tabla.tBodies].forEach(cuerpo => new MutationObserver(etiquetar).observe(cuerpo, { childList: true }));
+        },
+        // Reúne varias opciones de impresión en un botón desplegable (solo pantallas chicas).
+        menuImpresion(caja) {
+            const boton = document.createElement('button');
+            boton.type = 'button';
+            boton.className = 'menu-impresion-boton';
+            boton.textContent = `${caja.dataset.menuImpresion} ▾`;
+            const alternar = abierto => {
+                caja.classList.toggle('abierto', abierto);
+                boton.setAttribute('aria-expanded', String(abierto));
+            };
+            boton.addEventListener('click', () => alternar(!caja.classList.contains('abierto')));
+            caja.addEventListener('click', evento => { if (evento.target.closest('.btn-print')) alternar(false); });
+            caja.classList.add('menu-impresion', 'con-menu');
+            caja.prepend(boton);
+            alternar(false);
+        },
         // Filtros que se aplican solos al cambiar: el texto espera una breve pausa al
         // escribir; selects y fechas buscan al instante. El botón [data-ver-todos]
         // de la misma tarjeta limpia todos los filtros y muestra todo.
         filtrosAutomaticos(campos, buscar) {
             let espera = null;
-            const ejecutar = () => { clearTimeout(espera); buscar(); };
+            const limpiar = () => {
+                campos.forEach(campo => { campo.value = ''; });
+                ejecutar();
+            };
+            const pintarActivos = Salus.filtrosMovil(campos, limpiar);
+            const ejecutar = () => { clearTimeout(espera); pintarActivos(); buscar(); };
+            pintarActivos();
             campos.forEach(campo => {
                 if (campo.tagName === 'SELECT' || campo.type === 'date') {
                     campo.addEventListener('change', ejecutar);
                 } else {
-                    campo.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(buscar, 350); });
+                    campo.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(ejecutar, 350); });
                     campo.addEventListener('keydown', evento => { if (evento.key === 'Enter') { evento.preventDefault(); ejecutar(); } });
                 }
             });
-            campos[0]?.closest('section, .card')?.querySelector('[data-ver-todos]')?.addEventListener('click', () => {
-                campos.forEach(campo => { campo.value = ''; });
-                ejecutar();
-            });
+            campos[0]?.closest('section, .card')?.querySelector('[data-ver-todos]')?.addEventListener('click', limpiar);
         },
         toast(message, type = 'ok') {
             let region = document.querySelector('.toast-region');
@@ -108,6 +202,8 @@
                 event.target.querySelectorAll?.('[data-password-field]').forEach(campo => { campo.type = 'password'; });
             }, 0);
         });
+        document.querySelectorAll('.tabla-movil').forEach(tabla => Salus.tablaMovil(tabla));
+        document.querySelectorAll('[data-menu-impresion]').forEach(caja => Salus.menuImpresion(caja));
         document.querySelectorAll('[data-sidebar-toggle]').forEach(button => {
             button.addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
         });

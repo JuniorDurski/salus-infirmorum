@@ -77,16 +77,16 @@ include 'menu.php';
                 <span class="rotulos-seleccion" id="rotuloCantidadSeleccionada">0 seleccionados</span>
             </div>
         </div>
-        <div class="rotulos-print-actions acciones-impresion">
+        <div class="rotulos-print-actions acciones-impresion" data-menu-impresion="Imprimir rótulos">
             <span class="rotulos-formato-etiqueta">Imprimir formato:</span>
             <span class="rotulos-formatos" id="rotuloBotonesFormatos">Cargando formatos…</span>
         </div>
     </div>
     <div class="table-wrap">
-        <table class="data-table">
+        <table class="data-table tabla-movil con-seleccion">
             <thead>
                 <tr>
-                    <th class="rotulos-check"><input type="checkbox" id="rotuloSeleccionarTodos" aria-label="Seleccionar todos los postulantes" disabled></th>
+                    <th class="rotulos-check"><label class="check-todos"><input type="checkbox" id="rotuloSeleccionarTodos" aria-label="Seleccionar todos los postulantes" disabled><span class="solo-movil">Seleccionar todos</span></label></th>
                     <th>Postulante</th>
                     <th>Cédula</th>
                     <th>Escuela</th>
