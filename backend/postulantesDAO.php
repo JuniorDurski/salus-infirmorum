@@ -7,7 +7,10 @@ require_once __DIR__ . '/codigos_pacientes.php';
 
 $q = $_GET['q'] ?? '';
 
-if (in_array($q, ['listar', 'buscar'], true)) {
+if ($q === 'buscar') {
+    // El informe de ojo busca postulantes sin tener acceso al resto del módulo.
+    requerirAlgunPermiso($conexion, ['pacientes.ver', 'reportes.ojo.imprimir'], true);
+} elseif ($q === 'listar') {
     requerirAutenticacion($conexion, 'pacientes.ver', true);
 } else {
     requerirAutenticacion($conexion, 'pacientes.editar', true);

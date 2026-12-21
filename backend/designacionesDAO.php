@@ -7,7 +7,8 @@ require_once __DIR__ . '/seguridad.php';
 $q = $_GET['q'] ?? '';
 
 if ($q === 'listar') {
-    requerirAutenticacion($conexion, 'escuelas.ver', true);
+    // El informe de ojo solo usa la lista para filtrar por escuela.
+    requerirAlgunPermiso($conexion, ['escuelas.ver', 'reportes.ojo.imprimir'], true);
 } else {
     requerirAutenticacion($conexion, 'escuelas.editar', true);
     validarCsrf();
