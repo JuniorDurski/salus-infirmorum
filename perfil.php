@@ -12,6 +12,7 @@ include 'menu.php';
         <form id="formPerfil">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(tokenCsrf(), ENT_QUOTES) ?>">
             <div class="campo"><label>Título</label><select name="id_titulo" id="id_titulo"></select></div>
+            <div class="campo"><label for="id_especialidad">Especialidad</label><select name="id_especialidad" id="id_especialidad"></select></div>
             <div class="campo"><label>Universidad</label><select name="id_universidad" id="id_universidad"></select></div>
             <div class="campo"><label>Número de registro</label><input name="numero_registro" id="numero_registro"></div>
             <div class="campo"><label><input type="checkbox" name="modo_oscuro" id="modo_oscuro" value="1"> Modo oscuro</label></div>
@@ -32,14 +33,16 @@ include 'menu.php';
 <script>
 const csrfPerfil=<?= json_encode(tokenCsrf()) ?>;let configuracion={};
 async function cargarPerfil(){
-    const [c,t,u]=await Promise.all([
+    const [c,t,u,e]=await Promise.all([
         fetch('backend/usuariosDAO.php?q=configuracion').then(r=>r.json()),
         fetch('backend/referencialesDAO.php?q=titulos').then(r=>r.json()),
-        fetch('backend/referencialesDAO.php?q=universidades').then(r=>r.json())
+        fetch('backend/referencialesDAO.php?q=universidades').then(r=>r.json()),
+        fetch('backend/referencialesDAO.php?q=especialidades').then(r=>r.json())
     ]);configuracion=c;
     id_titulo.innerHTML='<option value="">-- Sin título --</option>'+t.map(x=>`<option value="${x.id_titulo}">${esc(x.abreviatura)} ${esc(x.titulo)}</option>`).join('');
     id_universidad.innerHTML='<option value="">-- Sin universidad --</option>'+u.map(x=>`<option value="${x.id_universidad}">${esc(x.nombre)} (${esc(x.pais)})</option>`).join('');
-    id_titulo.value=c.id_titulo||'';id_universidad.value=c.id_universidad||'';numero_registro.value=c.numero_registro||'';modo_oscuro.checked=Number(c.modo_oscuro)===1;
+    id_especialidad.innerHTML='<option value="">-- Sin especialidad --</option>'+e.map(x=>`<option value="${x.id_especialidad}">${esc(x.nombre)}</option>`).join('');
+    id_especialidad.value=c.id_especialidad||'';id_titulo.value=c.id_titulo||'';id_universidad.value=c.id_universidad||'';numero_registro.value=c.numero_registro||'';modo_oscuro.checked=Number(c.modo_oscuro)===1;
     mostrarImagen('img_firma',c.url_firma);mostrarImagen('img_firma_sello',c.url_firma_sello);mostrarImagen('img_sello',c.url_sello);
 }
 formPerfil.addEventListener('submit',async e=>{e.preventDefault();const r=await fetch('backend/usuariosDAO.php?q=guardar_configuracion',{method:'POST',body:new FormData(formPerfil)});const d=await r.json();mensaje.textContent=d.mensaje||(d.status==='ok'?'Configuración guardada.':'Error');mensaje.classList.toggle('ok',d.status==='ok');if(d.status==='ok')document.body.classList.toggle('theme-dark',modo_oscuro.checked);});

@@ -262,7 +262,7 @@ function cambiarTema(mysqli $db, int $idUsuario): void
 function obtenerConfiguracion(mysqli $db, int $idUsuario): void
 {
     $stmt = $db->prepare(
-        'SELECT c.id_usuario, c.id_titulo, c.id_universidad, c.numero_registro,
+        'SELECT c.id_usuario, c.id_titulo, c.id_especialidad, c.id_universidad, c.numero_registro,
                 c.url_firma, c.url_firma_sello, c.url_sello, c.modo_oscuro,
                 t.titulo, t.abreviatura AS titulo_abreviatura, t.es_femenino,
                 u.nombre AS universidad, u.abreviatura AS universidad_abreviatura
@@ -279,20 +279,22 @@ function obtenerConfiguracion(mysqli $db, int $idUsuario): void
 function guardarConfiguracion(mysqli $db, int $idUsuario): void
 {
     $idTitulo = ($_POST['id_titulo'] ?? '') !== '' ? (int) $_POST['id_titulo'] : null;
+    $idEspecialidad = ($_POST['id_especialidad'] ?? '') !== '' ? (int) $_POST['id_especialidad'] : null;
     $idUniversidad = ($_POST['id_universidad'] ?? '') !== '' ? (int) $_POST['id_universidad'] : null;
     $registro = textoNullable($_POST['numero_registro'] ?? null);
     $modoOscuro = !empty($_POST['modo_oscuro']) ? 1 : 0;
     $stmt = $db->prepare(
         'INSERT INTO usuario_configuraciones
-            (id_usuario, id_titulo, id_universidad, numero_registro, modo_oscuro)
-         VALUES (?, ?, ?, ?, ?)
+            (id_usuario, id_titulo, id_especialidad, id_universidad, numero_registro, modo_oscuro)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
             id_titulo = VALUES(id_titulo),
+            id_especialidad = VALUES(id_especialidad),
             id_universidad = VALUES(id_universidad),
             numero_registro = VALUES(numero_registro),
             modo_oscuro = VALUES(modo_oscuro)'
     );
-    $stmt->bind_param('iiisi', $idUsuario, $idTitulo, $idUniversidad, $registro, $modoOscuro);
+    $stmt->bind_param('iiiisi', $idUsuario, $idTitulo, $idEspecialidad, $idUniversidad, $registro, $modoOscuro);
     $stmt->execute();
     responderJson(['status' => 'ok']);
 }

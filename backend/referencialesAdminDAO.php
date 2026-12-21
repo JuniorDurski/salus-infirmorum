@@ -2,12 +2,15 @@
 
 require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/seguridad.php';
+require_once __DIR__ . '/auditoria_service.php';
 
 $entidad = strtolower((string) ($_GET['entidad'] ?? ''));
 $q = strtolower((string) ($_GET['q'] ?? 'listar'));
 $configuracion = [
     'universidades' => ['ver' => 'universidades.ver', 'editar' => 'universidades.editar'],
     'titulos' => ['ver' => 'titulos.ver', 'editar' => 'titulos.editar'],
+    'especialidades' => ['ver' => 'especialidades.ver', 'editar' => 'especialidades.editar'],
+    'agendamiento_estados' => ['ver' => 'agendamiento_estados.ver', 'editar' => 'agendamiento_estados.editar'],
 ];
 
 if (!isset($configuracion[$entidad])) {
@@ -17,14 +20,24 @@ if (!isset($configuracion[$entidad])) {
 try {
     if ($q === 'listar') {
         requerirAutenticacion($conexion, $configuracion[$entidad]['ver'], true);
-        $entidad === 'universidades' ? listarUniversidades($conexion) : listarTitulos($conexion);
+        match ($entidad) {
+            'universidades' => listarUniversidades($conexion),
+            'titulos' => listarTitulos($conexion),
+            'especialidades' => listarEspecialidades($conexion),
+            'agendamiento_estados' => listarEstadosAgendamiento($conexion),
+        };
     }
 
     requerirAutenticacion($conexion, $configuracion[$entidad]['editar'], true);
     validarCsrf();
 
     if ($q === 'guardar') {
-        $entidad === 'universidades' ? guardarUniversidad($conexion) : guardarTitulo($conexion);
+        match ($entidad) {
+            'universidades' => guardarUniversidad($conexion),
+            'titulos' => guardarTitulo($conexion),
+            'especialidades' => guardarEspecialidad($conexion),
+            'agendamiento_estados' => guardarEstadoAgendamiento($conexion),
+        };
     }
     if ($q === 'cambiar_estado') {
         cambiarEstadoReferencial($conexion, $entidad);
@@ -117,12 +130,18 @@ function guardarTitulo(mysqli $db): void
 function cambiarEstadoReferencial(mysqli $db, string $entidad): void
 {
     $activo = !empty($_POST['activo']) ? 1 : 0;
-    if ($entidad === 'universidades') {
-        $id = (int) ($_POST['id_universidad'] ?? 0);
-        $sql = 'UPDATE universidades SET activo = ? WHERE id_universidad = ?';
-    } else {
-        $id = (int) ($_POST['id_titulo'] ?? 0);
-        $sql = 'UPDATE titulos SET activo = ? WHERE id_titulo = ?';
+    [$campoId, $sql] = match ($entidad) {
+        'universidades' => ['id_universidad', 'UPDATE universidades SET activo = ? WHERE id_universidad = ?'],
+        'titulos' => ['id_titulo', 'UPDATE titulos SET activo = ? WHERE id_titulo = ?'],
+        'especialidades' => ['id_especialidad', 'UPDATE especialidades SET activo = ? WHERE id_especialidad = ?'],
+        'agendamiento_estados' => ['id_estado', 'UPDATE agendamiento_estados SET activo = ? WHERE id_estado = ?'],
+    };
+    $id = (int) ($_POST[$campoId] ?? 0);
+    if ($entidad === 'agendamiento_estados') {
+        $estado = $db->execute_query('SELECT es_sistema FROM agendamiento_estados WHERE id_estado = ?', [$id])->fetch_assoc();
+        if ($estado !== null && (int) $estado['es_sistema'] === 1) {
+            responderJson(['status' => 'error', 'mensaje' => 'Los estados esenciales no se pueden desactivar.'], 409);
+        }
     }
     if ($id <= 0) {
         responderJson(['status' => 'error', 'mensaje' => 'Registro no válido.'], 400);
@@ -131,4 +150,69 @@ function cambiarEstadoReferencial(mysqli $db, string $entidad): void
     $stmt->bind_param('ii', $activo, $id);
     $stmt->execute();
     responderJson(['status' => 'ok', 'activo' => $activo]);
+}
+
+function listarEspecialidades(mysqli $db): void
+{
+    $rs = $db->query('SELECT id_especialidad, nombre, descripcion, activo FROM especialidades ORDER BY activo DESC, nombre');
+    responderJson($rs->fetch_all(MYSQLI_ASSOC));
+}
+
+function guardarEspecialidad(mysqli $db): void
+{
+    $id = (int) ($_POST['id_especialidad'] ?? 0);
+    $nombre = trim((string) ($_POST['nombre'] ?? ''));
+    $descripcion = trim((string) ($_POST['descripcion'] ?? '')) ?: null;
+    if ($nombre === '' || mb_strlen($nombre) > 100 || mb_strlen((string) $descripcion) > 255) {
+        responderJson(['status' => 'error', 'mensaje' => 'El nombre es obligatorio (hasta 100 caracteres).'], 400);
+    }
+    if ($id > 0) {
+        $db->execute_query('UPDATE especialidades SET nombre = ?, descripcion = ? WHERE id_especialidad = ?', [$nombre, $descripcion, $id]);
+    } else {
+        $db->execute_query('INSERT INTO especialidades (nombre, descripcion) VALUES (?, ?)', [$nombre, $descripcion]);
+    }
+    responderJson(['status' => 'ok', 'id_especialidad' => $id ?: $db->insert_id]);
+}
+
+function listarEstadosAgendamiento(mysqli $db): void
+{
+    $rs = $db->query(
+        'SELECT id_estado, codigo, nombre, descripcion, color, es_sistema, activo, orden
+         FROM agendamiento_estados ORDER BY orden, nombre'
+    );
+    responderJson($rs->fetch_all(MYSQLI_ASSOC));
+}
+
+/** El código solo se define al crear: las reglas del sistema dependen de él. */
+function guardarEstadoAgendamiento(mysqli $db): void
+{
+    $id = (int) ($_POST['id_estado'] ?? 0);
+    $codigo = strtoupper(trim((string) ($_POST['codigo'] ?? '')));
+    $nombre = trim((string) ($_POST['nombre'] ?? ''));
+    $descripcion = trim((string) ($_POST['descripcion'] ?? '')) ?: null;
+    $color = strtolower(trim((string) ($_POST['color'] ?? '')));
+    $orden = min(65000, max(0, (int) ($_POST['orden'] ?? 0)));
+
+    if ($nombre === '' || mb_strlen($nombre) > 60 || mb_strlen((string) $descripcion) > 255) {
+        responderJson(['status' => 'error', 'mensaje' => 'El nombre es obligatorio (hasta 60 caracteres).'], 400);
+    }
+    if (!preg_match('/^#[0-9a-f]{6}$/', $color)) {
+        responderJson(['status' => 'error', 'mensaje' => 'El color no es válido.'], 400);
+    }
+    $nuevo = ['nombre' => $nombre, 'descripcion' => $descripcion, 'color' => $color, 'orden' => $orden];
+    if ($id > 0) {
+        $anterior = $db->execute_query('SELECT nombre, descripcion, color, orden FROM agendamiento_estados WHERE id_estado = ?', [$id])->fetch_assoc();
+        if ($anterior === null) responderJson(['status' => 'error', 'mensaje' => 'El estado no existe.'], 404);
+        $db->execute_query('UPDATE agendamiento_estados SET nombre = ?, descripcion = ?, color = ?, orden = ? WHERE id_estado = ?', [$nombre, $descripcion, $color, $orden, $id]);
+        [$antes, $despues] = cambiosAuditoria($anterior, $nuevo);
+        if ($despues !== []) registrarAuditoria($db, 'CONSULTORIO', 'agendamiento_estados', 'MODIFICAR', $id, $antes, $despues);
+    } else {
+        if (!preg_match('/^[A-Z][A-Z0-9_]{2,29}$/', $codigo)) {
+            responderJson(['status' => 'error', 'mensaje' => 'El código debe tener entre 3 y 30 caracteres: mayúsculas, números y guion bajo.'], 400);
+        }
+        $db->execute_query('INSERT INTO agendamiento_estados (codigo, nombre, descripcion, color, orden) VALUES (?, ?, ?, ?, ?)', [$codigo, $nombre, $descripcion, $color, $orden]);
+        $id = (int) $db->insert_id;
+        registrarAuditoria($db, 'CONSULTORIO', 'agendamiento_estados', 'CREAR', $id, null, ['codigo' => $codigo] + $nuevo);
+    }
+    responderJson(['status' => 'ok', 'id_estado' => $id]);
 }

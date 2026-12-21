@@ -26,6 +26,12 @@ if ($q === 'titulos') {
     exit;
 }
 
+if ($q === 'especialidades') {
+    $rs = $conexion->query('SELECT id_especialidad, nombre FROM especialidades WHERE activo = 1 ORDER BY nombre');
+    echo json_encode($rs->fetch_all(MYSQLI_ASSOC), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 if ($q === 'universidades') {
     $rs = $conexion->query(
         'SELECT u.id_universidad, u.nombre, u.abreviatura, p.nombre AS pais
