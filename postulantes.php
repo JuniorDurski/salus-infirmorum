@@ -688,7 +688,7 @@ async function buscarCedula(){
                 // Al guardar, el backend reutiliza el mismo paciente.
                 id_paciente.value='';
                 nombre.value=r.nombre||''; fecha_nacimiento.value=r.fecha_nacimiento||''; es_femenino.value=r.sexo==='F'?'1':'0';
-                Salus.toast('Su registro anterior en postulantes fue desactivado. Revise los datos y guarde para registrarlo de nuevo.','warn');
+                Salus.toast('Esta persona ya está en el sistema, sin un registro activo en postulantes. Revise los datos y guarde para registrarla.','warn');
             }else{
                 id_paciente.value='';
                 nombre.value=r.nombre||''; fecha_nacimiento.value=r.fecha_nacimiento||''; es_femenino.value=r.sexo==='F'?'1':'0';

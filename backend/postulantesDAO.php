@@ -4,6 +4,7 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/seguridad.php';
 require_once __DIR__ . '/codigos_pacientes.php';
+require_once __DIR__ . '/pacientes_service.php';
 
 $q = $_GET['q'] ?? '';
 
@@ -98,42 +99,19 @@ function guardarPaciente(mysqli $conexion): void
 {
     $id = (int) ($_POST['id_paciente'] ?? $_POST['id_postulante'] ?? 0);
     $codigo = valorNullable($_POST['codigo'] ?? null);
-    $nombre = mb_strtoupper(trim($_POST['nombre'] ?? ''), 'UTF-8');
-    $documento = mb_strtoupper(trim($_POST['documento'] ?? $_POST['ci'] ?? ''), 'UTF-8');
-    $grupo = valorNullable($_POST['grupo_sanguineo'] ?? null);
-    $fechaNacimiento = trim($_POST['fecha_nacimiento'] ?? '');
-    $sexoRecibido = $_POST['es_femenino'] ?? $_POST['sexo'] ?? '';
-    // Sin país elegido se asume Paraguay.
-    $idPais = ($_POST['id_pais'] ?? '') !== '' ? (int) $_POST['id_pais'] : idPaisParaguay($conexion);
-    $telefono = valorNullable($_POST['telefono'] ?? null);
-    $urlFoto = valorNullable($_POST['url_foto'] ?? null);
-
-    if ($sexoRecibido === 'FEMENINO') {
-        $esFemenino = 1;
-    } elseif ($sexoRecibido === 'MASCULINO') {
-        $esFemenino = 0;
-    } elseif ((string) $sexoRecibido === '1' || (string) $sexoRecibido === '0') {
-        $esFemenino = (int) $sexoRecibido;
-    } else {
-        responderPacienteError('Sexo no válido.');
+    try {
+        [
+            'nombre' => $nombre, 'documento' => $documento, 'grupo_sanguineo' => $grupo,
+            'fecha_nacimiento' => $fechaNacimiento, 'es_femenino' => $esFemenino,
+            'id_pais' => $idPais, 'telefono' => $telefono, 'url_foto' => $urlFoto,
+        ] = normalizarDatosPaciente($conexion, $_POST);
+    } catch (InvalidArgumentException $e) {
+        responderPacienteError($e->getMessage());
     }
 
-    if ($nombre === '' || $documento === '' || !fechaValida($fechaNacimiento)) {
-        responderPacienteError('Nombre, documento y fecha de nacimiento son obligatorios.');
-    }
-    if ($fechaNacimiento > date('Y-m-d')) {
-        responderPacienteError('La fecha de nacimiento no puede estar en el futuro.');
-    }
-    if ($telefono !== null && !preg_match('/^\+[1-9][0-9]{7,14}$/', $telefono)) {
-        responderPacienteError('El teléfono debe usar formato internacional, por ejemplo +595981123456.');
-    }
-    $esRutaLocal = $urlFoto !== null && preg_match('#^uploads/pacientes/[0-9]+/[a-f0-9]{32}\.(jpg|png|webp)$#', $urlFoto);
-    if ($urlFoto !== null && !$esRutaLocal && filter_var($urlFoto, FILTER_VALIDATE_URL) === false) {
-        responderPacienteError('La URL de la foto no es válida.');
-    }
-
-    // Volver a cargar a alguien cuyo registro en postulantes fue desactivado: se
-    // reutiliza su paciente (el documento es único) y se actualizan sus datos.
+    // Volver a cargar a alguien cuyo registro en postulantes fue desactivado, o que solo
+    // era paciente del consultorio: se reutiliza su paciente (el documento es único) y se
+    // actualizan sus datos.
     if ($id === 0) {
         $stmt = $conexion->prepare(
             'SELECT p.id_paciente FROM pacientes p
@@ -147,6 +125,13 @@ function guardarPaciente(mysqli $conexion): void
         $reingreso = $id > 0;
     }
 
+    $anterior = $id > 0 ? datosAuditoriaPaciente($conexion, $id) : null;
+    if ($reingreso ?? false) {
+        // Lo que no se cargó en este formulario no borra lo que el paciente ya tenía.
+        $telefono ??= $anterior['telefono'];
+        $grupo ??= $anterior['grupo_sanguineo'];
+        $urlFoto ??= $anterior['url_foto'];
+    }
     if ($id > 0) {
         $sql = 'UPDATE pacientes
                 SET nombre = ?, documento = ?, grupo_sanguineo = ?,
@@ -174,6 +159,7 @@ function guardarPaciente(mysqli $conexion): void
 
     $stmt->execute();
     $idGuardado = $id > 0 ? $id : (int) $conexion->insert_id;
+    auditarPaciente($conexion, $idGuardado, $anterior);
     // Re-ingreso: vuelve a aparecer como pendiente desde hoy y sigue el flujo normal.
     // El registro desactivado anterior no se toca.
     if ($reingreso ?? false) {
@@ -230,6 +216,7 @@ function asignarRhCodigo(mysqli $conexion): void
         responderPacienteError('El registro del postulante no existe o está desactivado.');
     }
 
+    $anterior = datosAuditoriaPaciente($conexion, $idPaciente);
     $conexion->begin_transaction();
     $stmt = $conexion->prepare('UPDATE postulantes_arreador_postulante SET codigo = ? WHERE id_arreador_postulante = ?');
     $stmt->bind_param('si', $codigo, $idRegistro);
@@ -237,6 +224,7 @@ function asignarRhCodigo(mysqli $conexion): void
     $stmt = $conexion->prepare('UPDATE pacientes SET grupo_sanguineo = ? WHERE id_paciente = ?');
     $stmt->bind_param('si', $grupo, $idPaciente);
     $stmt->execute();
+    auditarPaciente($conexion, $idPaciente, $anterior);
     $conexion->commit();
 
     echo json_encode(['status' => 'ok', 'id_paciente' => $idPaciente], JSON_UNESCAPED_UNICODE);
@@ -317,19 +305,6 @@ function buscarPacientes(mysqli $conexion): void
     }
     $stmt->execute();
     echo json_encode($stmt->get_result()->fetch_all(MYSQLI_ASSOC), JSON_UNESCAPED_UNICODE);
-}
-
-function idPaisParaguay(mysqli $conexion): ?int
-{
-    $fila = $conexion->query("SELECT id_pais FROM paises WHERE codigo_iso2 = 'PY' LIMIT 1")->fetch_assoc();
-    return $fila !== null ? (int) $fila['id_pais'] : null;
-}
-
-function fechaValida(string $fecha): bool
-{
-    $valor = DateTimeImmutable::createFromFormat('!Y-m-d', $fecha);
-
-    return $valor !== false && $valor->format('Y-m-d') === $fecha;
 }
 
 function valorNullable($valor): ?string

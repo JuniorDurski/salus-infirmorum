@@ -74,6 +74,7 @@ function sqlOrdenDiaPaciente(string $alias = 'p'): string
           WHERE p_dia.creado_en >= DATE({$alias}.creado_en)
             AND p_dia.creado_en < DATE({$alias}.creado_en) + INTERVAL 1 DAY
             AND p_dia.id_paciente <= {$alias}.id_paciente
+            AND p_dia.origen = {$alias}.origen
             AND p_dia.activo = 1))";
 }
 
@@ -101,13 +102,15 @@ function sqlCodigoManualPaciente(string $alias = 'p'): string
  * cuando todos sus registros en postulantes están desactivados. Se muestra si
  * tiene un registro activo, si nunca se registró (está en proceso de hacerlo) o si
  * se lo volvió a cargar después de la última desactivación (re-ingreso pendiente).
+ * Los pacientes cargados en CONSULTORIO no aparecen hasta que se los carga en postulantes.
  */
 function sqlVisibleEnPostulantes(string $alias = 'p'): string
 {
     return "(EXISTS (SELECT 1 FROM postulantes_arreador_postulante ap_vis
                       WHERE ap_vis.id_paciente = {$alias}.id_paciente AND ap_vis.activo = 1)
-             OR NOT EXISTS (SELECT 1 FROM postulantes_arreador_postulante ap_vis
-                             WHERE ap_vis.id_paciente = {$alias}.id_paciente)
+             OR (NOT EXISTS (SELECT 1 FROM postulantes_arreador_postulante ap_vis
+                              WHERE ap_vis.id_paciente = {$alias}.id_paciente)
+                 AND ({$alias}.origen = 'POSTULANTES' OR {$alias}.reingresado_en IS NOT NULL))
              OR COALESCE({$alias}.reingresado_en >= (SELECT MAX(ap_vis.eliminado_en)
                                                        FROM postulantes_arreador_postulante ap_vis
                                                       WHERE ap_vis.id_paciente = {$alias}.id_paciente AND ap_vis.activo = 0), 0))";
