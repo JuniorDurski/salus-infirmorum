@@ -90,15 +90,15 @@ function datosProfesionalDocumento(mysqli $db, int $idProfesional): array
 
 /* ---------- Listado del día ---------- */
 
-/** Confirmados de hoy y la consulta en curso, aunque se haya iniciado otro día. */
+/** Confirmados de hoy, propios o sin asignar, y la consulta en curso aunque se haya iniciado otro día. */
 function pacientesDelDia(mysqli $db, int $idProfesional): array
 {
     $filas = consultarFilas(
         $db,
-        sqlAgendamientos() . " WHERE a.id_profesional = ?
-            AND (es.codigo = 'ATENDIENDO' OR (es.codigo = 'CONFIRMADO' AND a.fecha = ?))
+        sqlAgendamientos() . " WHERE (a.id_profesional = ? AND es.codigo = 'ATENDIENDO')
+            OR ((a.id_profesional = ? OR a.id_profesional IS NULL) AND es.codigo = 'CONFIRMADO' AND a.fecha = ?)
             ORDER BY es.codigo = 'ATENDIENDO' DESC, a.hora, a.id_agendamiento",
-        [$idProfesional, date('Y-m-d')]
+        [$idProfesional, $idProfesional, date('Y-m-d')]
     );
     $consultas = array_column(consultarFilas(
         $db,
@@ -112,6 +112,7 @@ function pacientesDelDia(mysqli $db, int $idProfesional): array
             'id_agendamiento' => (int) $fila['id_agendamiento'], 'id_paciente' => (int) $fila['id_paciente'],
             'paciente' => $fila['paciente'], 'documento' => $fila['documento'], 'edad' => edadEnTexto($fila['fecha_nacimiento']),
             'fecha' => $fila['fecha'], 'hora' => $fila['hora'], 'llegada' => $fila['llegada'],
+            'sin_asignar' => $fila['id_profesional'] === null,
             'entrada_directa' => (bool) $fila['entrada_directa'], 'observaciones' => $fila['observaciones'],
             'estado' => $fila['estado'], 'estado_codigo' => $fila['estado_codigo'], 'estado_color' => $fila['estado_color'],
             'consulta' => $consulta === null ? null : resumenConsulta($db, $consulta),
@@ -158,7 +159,10 @@ function documentosDeConsultas(mysqli $db, array $ids): array
 
 /* ---------- Inicio ---------- */
 
-/** Crea la consulta o recupera la que ya estaba en curso para ese agendamiento. */
+/**
+ * Crea la consulta o recupera la que ya estaba en curso para ese agendamiento. Uno sin
+ * profesional queda asignado a quien lo inicia; el bloqueo evita que lo tomen dos.
+ */
 function iniciarAtencion(mysqli $db, array $identidad, int $idAgendamiento): int
 {
     $idProfesional = (int) $identidad['id_usuario'];
@@ -166,7 +170,7 @@ function iniciarAtencion(mysqli $db, array $identidad, int $idAgendamiento): int
     try {
         return enTransaccion($db, static function () use ($db, $idAgendamiento, $idProfesional): int {
             $agendamiento = bloquearAgendamiento($db, $idAgendamiento);
-            if ((int) $agendamiento['id_profesional'] !== $idProfesional) {
+            if ($agendamiento['id_profesional'] !== null && (int) $agendamiento['id_profesional'] !== $idProfesional) {
                 throw new ErrorConsultorio('El paciente está asignado a otro profesional.', 403);
             }
             $enCurso = consultarFila($db, sqlConsultas() . ' WHERE c.id_profesional = ? AND c.finalizada_en IS NULL', [$idProfesional]);
@@ -177,7 +181,7 @@ function iniciarAtencion(mysqli $db, array $identidad, int $idAgendamiento): int
             if ($agendamiento['estado_codigo'] === 'CONFIRMADO' && $agendamiento['fecha'] !== date('Y-m-d')) {
                 throw new ErrorConsultorio('Solo se atienden agendamientos del día actual.', 409);
             }
-            avanzarEstadoConsultorio($db, $agendamiento, 'ATENDIENDO');
+            avanzarEstadoConsultorio($db, $agendamiento, 'ATENDIENDO', ['id_profesional' => $idProfesional]);
             $db->execute_query(
                 'INSERT INTO consultas (id_agendamiento, id_paciente, id_profesional, iniciada_en) VALUES (?, ?, ?, ?)',
                 [$idAgendamiento, $agendamiento['id_paciente'], $idProfesional, date('Y-m-d H:i:s')]
@@ -568,11 +572,11 @@ function historialMedico(mysqli $db, array $identidad, int $idPaciente): array
     $paciente = consultarFila($db, 'SELECT id_paciente, nombre, documento, fecha_nacimiento, url_foto FROM pacientes WHERE id_paciente = ?', [$idPaciente])
         ?? throw new ErrorConsultorio('El paciente no existe.', 404);
     $paciente['edad'] = edadEnTexto($paciente['fecha_nacimiento']);
+    $paciente['foto'] = direccionFotoPaciente($idPaciente, $paciente['url_foto']);
     $todas = consultarFilas($db, sqlConsultas() . ' WHERE c.id_paciente = ? ORDER BY c.iniciada_en DESC, c.id_consulta DESC', [$idPaciente]);
     $visibles = array_values(array_filter($todas, static fn(array $c): bool => puedeVerConsultasDe($identidad, (int) $c['id_profesional'])));
     $documentos = documentosDeConsultas($db, array_map('intval', array_column($visibles, 'id_consulta')));
 
-    $paciente['foto'] = direccionFotoPaciente($idPaciente, $paciente['url_foto']);
     return [
         'paciente' => $paciente,
         // Sin el permiso especial solo se ven las propias: se avisa que el historial es parcial.

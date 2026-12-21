@@ -37,15 +37,15 @@ include 'consultorio_scripts.php';
 
 <script>
 const { escapar, pedir, permisos, fecha: fechaPantalla, esMovil } = Consultorio;
-const DIAS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
+const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const PIXELES_MINUTO = 1.6; // Un turno de 15 minutos tiene lugar para leer la hora y el nombre.
 let hoy = Consultorio.hoy, vista = esMovil() ? 'dia' : 'semana', fecha = hoy;
 let agendamientos = [], pedido = 0;
 
 /* ---------- Fechas: siempre texto ISO, calculadas en UTC para no depender de la zona ---------- */
 const sumarDias = (iso, dias) => new Date(Date.parse(`${iso}T00:00:00Z`) + dias * 864e5).toISOString().slice(0, 10);
-const diaSemana = iso => (new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7; // 0 = lunes
-const lunesDe = iso => sumarDias(iso, -diaSemana(iso));
+const diaSemana = iso => new Date(`${iso}T00:00:00Z`).getUTCDay(); // 0 = domingo, primer día de la semana
+const domingoDe = iso => sumarDias(iso, -diaSemana(iso));
 const enTexto = (iso, opciones) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-PY', opciones);
 const minutos = hora => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
 const comoHora = total => `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
@@ -60,9 +60,9 @@ function sumarMes(iso, cantidad) {
 /** Primer y último día visibles. El mes completa sus semanas. */
 function periodo() {
     if (vista === 'dia') return [fecha, fecha];
-    if (vista === 'semana') return [lunesDe(fecha), sumarDias(lunesDe(fecha), 6)];
+    if (vista === 'semana') return [domingoDe(fecha), sumarDias(domingoDe(fecha), 6)];
     const primero = `${fecha.slice(0, 8)}01`, ultimo = sumarDias(sumarMes(primero, 1), -1);
-    return [lunesDe(primero), sumarDias(lunesDe(ultimo), 6)];
+    return [domingoDe(primero), sumarDias(domingoDe(ultimo), 6)];
 }
 
 /* ---------- Carga ---------- */
@@ -150,7 +150,7 @@ function pintarHorario(dias, porDia, posicion) {
     const ultima = Math.min(24, Math.max(21, ...todas.map(a => Math.ceil((minutos(a.hora) + Number(a.duracion_min)) / 60))));
     const alto = (ultima - primera) * 60 * PIXELES_MINUTO, y = m => (m - primera * 60) * PIXELES_MINUTO;
     const horas = Array.from({ length: ultima - primera }, (_, i) => primera + i);
-    const conProfesional = !filtroProfesional.value && filtroProfesional.options.length > 2;
+    const conProfesional = !filtroProfesional.value && filtroProfesional.options.length > 3;
     calendario.innerHTML = `<div class="agenda-grilla ${dias.length === 1 ? 'un-dia' : ''}" style="--dias:${dias.length};--hora:${60 * PIXELES_MINUTO}px" tabindex="0" aria-label="Horario">
         <div class="agenda-esquina"></div>
         ${dias.map(d => `<div class="agenda-dia-titulo ${d === hoy ? 'hoy' : ''}">${dias.length === 1 ? `<span>${(porDia.get(d) || []).length} consulta(s)</span>` : `<button type="button" data-ver-dia="${d}"><span>${DIAS[diaSemana(d)]}</span> <b>${Number(d.slice(8))}</b></button>`}</div>`).join('')}
@@ -234,7 +234,7 @@ async function abrirDetalle(id) {
         antetitulo: `${escapar(Consultorio.fechaLarga(a.fecha))} · ${escapar(a.hora)}`, titulo: escapar(a.paciente),
         cuerpo: `<p>${Consultorio.estado(a.estado, a.estado_color)}</p>` + Consultorio.listaDatos([
                 ['Profesional', [a.profesional, a.especialidad].filter(Boolean).join(' · ')], ['Duración', `${a.duracion_min} minutos`],
-                ['Documento', Salus.cedula(a.documento)], ['Edad', a.edad], ['Celular', a.telefono], ['Llegada', a.llegada || 'Todavía no llegó'],
+                ['Documento', Salus.cedula(a.documento)], ['Edad', a.edad], ['Sexo', Consultorio.sexo(a)], ['Celular', a.telefono], ['Llegada', a.llegada || 'Todavía no llegó'],
                 ['Observaciones', a.observaciones], ...(a.motivo_cancelacion ? [['Motivo de cancelación', a.motivo_cancelacion]] : []),
                 ['Creado', `${a.creado_en}${a.creado_por ? ` · ${a.creado_por}` : ''}`]
             ]) + '<details class="movimientos" data-ref="movimientos"><summary>Historial de cambios</summary><div data-ref="listaMovimientos"><p class="help-text">Cargando…</p></div></details>',
@@ -289,6 +289,7 @@ document.getElementById('btnNuevo')?.addEventListener('click', () => agendar(fec
         const datos = await Consultorio.catalogos();
         hoy = datos.hoy;
         filtroProfesional.innerHTML = Consultorio.opcionesProfesionales(datos.profesionales, 'Todos');
+        filtroProfesional.options[0].after(new Option('Sin asignar', 'ninguno'));
         const especialidades = new Map(datos.profesionales.filter(p => p.id_especialidad).map(p => [p.id_especialidad, p.especialidad]));
         filtroEspecialidad.innerHTML = '<option value="">Todas</option>' + [...especialidades].map(([id, nombre]) => `<option value="${Number(id)}">${escapar(nombre)}</option>`).join('');
         filtroEstado.innerHTML = '<option value="">Sin las canceladas</option><option value="TODOS">Todos</option>' + datos.estados.map(e => `<option value="${escapar(e.codigo)}">${escapar(e.nombre)}</option>`).join('');

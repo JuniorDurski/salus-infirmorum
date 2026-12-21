@@ -155,7 +155,7 @@ Usar siempre la misma estructura; el tamaño en celular sale solo:
 
 ## 7. Calendario y pantalla completa
 
-- **Calendario** (`agendamiento.php`): el mes muestra en celular la cantidad de consultas por día y al
+- **Calendario** (`agendamiento.php`): la semana empieza en domingo. El mes muestra en celular la cantidad de consultas por día y al
   tocar un día abre su vista diaria. La semana se desliza de costado dentro de su recuadro, como una
   tabla técnica, con las horas fijas. En celular se entra en la vista del día y los filtros se
   despliegan con un botón.

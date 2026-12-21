@@ -63,10 +63,14 @@ estados de agendamiento y las plantillas de certificados.
 
 1. **Pacientes:** datos, foto (opcional), historial médico, registro de entrada y de agendamiento.
 2. **Agendamiento:** calendario por mes, semana y día. Un paciente entra al consultorio cuando su
-   agendamiento de hoy está Confirmado.
+   agendamiento de hoy está Confirmado. La cédula y el celular son obligatorios para agendar; el
+   celular se guarda con prefijo internacional (`+595981123456`) en los datos del paciente.
 3. **Consultorio:** cada profesional ve sus pacientes del día, los atiende de a uno y carga la
    ficha médica, los certificados y las recetas. Al finalizar, los documentos quedan cerrados;
    una corrección posterior es una rectificación con motivo que conserva la versión original.
+
+Un agendamiento o una entrada pueden quedar **sin profesional asignado** (`V62`). Aparecen en el
+Consultorio de todos los profesionales y quedan a cargo del primero que toca Atender.
 
 Antes de usarlo:
 

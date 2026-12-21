@@ -62,12 +62,12 @@ async function cargar(silencioso = false) {
 function pintar() {
     const espera = pacientes.filter(p => p !== actual);
     const sinElegir = !figura && selectorProfesional && !selectorProfesional.value;
-    resumen.textContent = sinElegir ? '' : `${espera.length} paciente(s), ${espera.filter(p => p.llegada).length} ya en la clínica`;
+    resumen.textContent = sinElegir ? (espera.length ? `${espera.length} paciente(s) sin profesional asignado` : '') : `${espera.length} paciente(s), ${espera.filter(p => p.llegada).length} ya en la clínica`;
     tabla.innerHTML = espera.length ? espera.map(p => `<tr>
-        <td><strong>${escapar(p.paciente)}</strong>${p.observaciones ? `<br><small>${escapar(p.observaciones)}</small>` : ''}</td>
+        <td><strong>${escapar(p.paciente)}</strong>${p.sin_asignar ? ' <span class="badge badge-warn sin-corte" title="Queda a cargo del profesional que lo atienda">Sin asignar</span>' : ''}${p.observaciones ? `<br><small>${escapar(p.observaciones)}</small>` : ''}</td>
         <td class="sin-corte">${escapar(Salus.cedula(p.documento))}</td><td class="sin-corte">${escapar(p.edad)}</td>
         <td>${p.entrada_directa ? 'Sin agendar' : escapar(p.hora)}</td><td>${escapar(p.llegada || 'No llegó')}</td><td>${Consultorio.estado(p.estado, p.estado_color)}</td>
-        <td><div class="table-actions acciones-juntas">${soloLectura || !permisos['consultorio.atender'] ? '' : `<button type="button" class="btn-small" data-atender="${p.id_agendamiento}">Atender</button>`}
+        <td><div class="table-actions acciones-juntas">${soloLectura || !figura || !permisos['consultorio.atender'] ? '' : `<button type="button" class="btn-small" data-atender="${p.id_agendamiento}">Atender</button>`}
             ${permisos['historial_medico.ver'] ? `<button type="button" class="btn-small btn-secondary" data-historial="${p.id_paciente}">Historial</button>` : ''}</div></td></tr>`).join('')
         : `<tr><td colspan="7" class="empty-state">${sinElegir ? 'Elija un profesional para ver sus pacientes de hoy.' : actual ? 'No hay más pacientes en espera.' : 'No hay pacientes confirmados para hoy.'}</td></tr>`;
     consultaActual.hidden = !actual;

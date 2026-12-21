@@ -42,7 +42,7 @@ responderAccion(static function () use ($conexion): array {
         case 'obtener':
         case 'historial':
             $agendamiento = obtenerAgendamiento($conexion, (int) ($_GET['id'] ?? 0));
-            if ($soloPropios && (int) $agendamiento['id_profesional'] !== (int) $identidad['id_usuario']) {
+            if ($soloPropios && $agendamiento['id_profesional'] !== null && (int) $agendamiento['id_profesional'] !== (int) $identidad['id_usuario']) {
                 throw new ErrorConsultorio('El agendamiento corresponde a otro profesional.', 403);
             }
             return $q === 'obtener'
@@ -69,7 +69,7 @@ responderAccion(static function () use ($conexion): array {
     return ['status' => 'ok', 'agendamiento' => obtenerAgendamiento($conexion, $id)];
 });
 
-/** Un profesional sin tareas administrativas ve solamente su agenda. */
+/** Un profesional sin tareas administrativas ve solamente su agenda y lo que no tiene profesional. */
 function soloAgendaPropia(array $identidad): bool
 {
     foreach (['agendamientos.editar', 'agendamientos.entrada', 'consultorio.ver_todos'] as $permiso) {
@@ -88,8 +88,10 @@ function listarAgendamientos(mysqli $db, ?int $soloProfesional): array
     $condiciones = ['a.fecha BETWEEN ? AND ?'];
     $parametros = [$desde, $hasta];
     $idProfesional = $soloProfesional ?? (int) ($_GET['profesional'] ?? 0);
-    if ($idProfesional > 0) {
-        $condiciones[] = 'a.id_profesional = ?';
+    if (($_GET['profesional'] ?? '') === 'ninguno') {
+        $condiciones[] = 'a.id_profesional IS NULL';
+    } elseif ($idProfesional > 0) {
+        $condiciones[] = $soloProfesional === null ? 'a.id_profesional = ?' : '(a.id_profesional = ? OR a.id_profesional IS NULL)';
         $parametros[] = $idProfesional;
     }
     if ((int) ($_GET['especialidad'] ?? 0) > 0) {

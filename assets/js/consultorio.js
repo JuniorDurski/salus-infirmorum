@@ -518,6 +518,7 @@
 
     /* ---------- Agendamiento ---------- */
 
+    const SIN_ASIGNAR = 'Sin asignar: lo toma quien lo atienda';
     let ventanaAgenda = null, trabajoAgenda = null, pacienteAgenda = null;
     const TEXTOS_AGENDA = {
         crear: ['Nuevo agendamiento', 'Registrar agendamiento', 'Agendar'],
@@ -533,14 +534,15 @@
         ventanaAgenda ??= crearVentanaAgenda();
         const { refs } = ventanaAgenda;
         let datos;
-        try { datos = await catalogos(); }
+        try { [datos] = await Promise.all([catalogos(), cargarPaises()]); }
         catch (error) { Salus.toast(error.message, 'error'); return; }
         trabajoAgenda = { modo, agendamiento, alGuardar };
         const a = agendamiento;
         [refs.antetitulo.textContent, refs.titulo.textContent, refs.guardar.textContent] = TEXTOS_AGENDA[modo];
-        refs.id_profesional.innerHTML = opcionesProfesionales(datos.profesionales);
+        refs.id_profesional.innerHTML = opcionesProfesionales(datos.profesionales, SIN_ASIGNAR);
         // Quien ya no atiende sigue figurando en su agendamiento, para poder pasarlo a otro.
-        refs.id_profesional.value = a?.id_profesional ?? (profesional || (datos.profesionales.length === 1 ? datos.profesionales[0].id_profesional : ''));
+        if (a?.id_profesional && !datos.profesionales.some(p => Number(p.id_profesional) === Number(a.id_profesional))) refs.id_profesional.add(new Option(`${a.profesional} (ya no atiende)`, a.id_profesional));
+        refs.id_profesional.value = a ? a.id_profesional ?? '' : Number(profesional) || '';
         refs.fecha.min = datos.hoy;
         refs.fecha.value = modo === 'editar' ? a.fecha : (dia || datos.hoy) < datos.hoy ? datos.hoy : (dia || datos.hoy);
         refs.fecha.disabled = modo === 'editar';
@@ -550,7 +552,7 @@
         refs.nota.textContent = modo === 'editar' ? 'Para cambiar el día use Reagendar.'
             : modo === 'reagendar' ? `El agendamiento del ${fecha(a.fecha)} a las ${a.hora} quedará cancelado y se creará uno nuevo, pendiente.` : '';
         refs.nota.hidden = !refs.nota.textContent;
-        pacienteAgenda.elegir(a ? { id_paciente: a.id_paciente, nombre: a.paciente, documento: a.documento, edad: a.edad } : paciente, Boolean(a || paciente));
+        pacienteAgenda.elegir(a ? { id_paciente: a.id_paciente, nombre: a.paciente, documento: a.documento, edad: a.edad, es_femenino: a.es_femenino, telefono: a.telefono } : paciente, Boolean(a || paciente));
         const antes = leerAgenda();
         ventanaAgenda.hayCambios = () => JSON.stringify(leerAgenda()) !== JSON.stringify(antes);
         ventanaAgenda.abrir();
@@ -560,20 +562,26 @@
         const ventana = crearVentana({
             cuerpo: `<p class="notice" data-ref="nota" hidden></p><div data-ref="paciente"></div>
                 <div class="field-grid compacta">
-                    ${campo('id_profesional', 'Profesional *', '<select required></select>', '', 'full')}
+                    ${campo('cedula', 'Cédula *', '<input readonly placeholder="Se completa al elegir el paciente">')}
+                    ${campoTelefono('Celular *')}
                     ${campo('fecha', 'Fecha *', '<input type="date" required title="Indique una fecha de hoy en adelante.">')}
                     ${campo('hora', 'Hora *', '<input type="time" required>')}
+                    ${campo('id_profesional', 'Profesional', '<select></select>')}
                     ${campo('duracion_min', 'Duración (minutos) *', '<input type="number" min="5" max="480" step="5" required inputmode="numeric" title="La duración debe ser de 5 a 480 minutos, de 5 en 5.">')}
                     ${campo('observaciones', 'Observaciones', '<textarea maxlength="500" rows="2"></textarea>', '', 'full')}
                 </div>`,
             pie: `${botonCancelar}<button type="submit" data-ref="guardar">Agendar</button>`,
             alEnviar: guardarAgenda
         });
-        pacienteAgenda = selectorPaciente(ventana.refs.paciente);
+        ventana.refs.telefono.required = true;
+        pacienteAgenda = selectorPaciente(ventana.refs.paciente, paciente => {
+            ventana.refs.cedula.value = paciente ? Salus.cedula(paciente.documento) : '';
+            ponerTelefono(ventana.refs.telefono, paciente?.telefono);
+        });
         return ventana;
     }
     const leerAgenda = () => ({
-        id_paciente: pacienteAgenda.valor?.id_paciente ?? '',
+        id_paciente: pacienteAgenda.valor?.id_paciente ?? '', telefono: leerTelefono(ventanaAgenda.refs.telefono),
         ...Object.fromEntries(['id_profesional', 'fecha', 'hora', 'duracion_min', 'observaciones'].map(c => [c, ventanaAgenda.refs[c].value.trim()]))
     });
     async function guardarAgenda() {
@@ -601,9 +609,9 @@
     async function abrirEntrada({ paciente, idAgendamiento = 0, alGuardar = () => {} }) {
         ventanaEntrada ??= crearVentana({
             antetitulo: 'Registrar entrada',
-            cuerpo: `<div data-ref="previos"></div>${campo('id_profesional', 'Profesional que lo atenderá *', '<select required></select>')}
+            cuerpo: `<div data-ref="previos"></div>${campo('id_profesional', 'Profesional que lo atenderá', '<select></select>')}
                 ${campo('observaciones', 'Observaciones', '<textarea maxlength="500" rows="2"></textarea>')}
-                <p class="help-text">El paciente aparecerá en el Consultorio del profesional.</p>`,
+                <p class="help-text">El paciente aparecerá en el Consultorio del profesional. Sin asignar, aparece en el de todos y queda a cargo de quien lo atienda.</p>`,
             pie: `${botonCancelar}<button type="submit">Registrar entrada</button>`,
             alEnviar: guardarEntrada
         });
@@ -617,16 +625,15 @@
         trabajoEntrada = { paciente, alGuardar, usables };
         refs.titulo.textContent = paciente.nombre;
         refs.observaciones.value = '';
-        refs.id_profesional.innerHTML = opcionesProfesionales(datos.profesionales);
-        if (datos.profesionales.length === 1) refs.id_profesional.value = datos.profesionales[0].id_profesional;
-        refs.previos.innerHTML = llegados.map(a => `<p class="notice">Ya registró su entrada a las ${escapar(a.llegada)} con ${escapar(a.profesional)} (${escapar(a.estado)}).</p>`).join('')
+        refs.id_profesional.innerHTML = opcionesProfesionales(datos.profesionales, SIN_ASIGNAR);
+        refs.previos.innerHTML = llegados.map(a => `<p class="notice">Ya registró su entrada a las ${escapar(a.llegada)} (${escapar(a.profesional)}, ${escapar(a.estado)}).</p>`).join('')
             + (usables.length ? `<fieldset class="opciones-entrada"><legend>Agendamientos de hoy</legend>${usables.map(a => `<label><input type="radio" name="agendamientoEntrada" value="${Number(a.id_agendamiento)}">
                 <span><strong>${escapar(a.hora)} · ${escapar(a.profesional)}</strong><small>${escapar(a.estado)}${a.observaciones ? ` · ${escapar(a.observaciones)}` : ''}</small></span></label>`).join('')}
                 <label><input type="radio" name="agendamientoEntrada" value="0"><span><strong>Sin usar un agendamiento</strong><small>Entra como consulta nueva</small></span></label></fieldset>`
                 : llegados.length ? '' : '<p class="notice">No tiene un agendamiento para hoy: se creará uno, ya confirmado.</p>');
         refs.previos.onchange = evento => {
             const a = usables.find(x => Number(x.id_agendamiento) === Number(evento.target.value));
-            if (a) refs.id_profesional.value = a.id_profesional;
+            if (a) refs.id_profesional.value = a.id_profesional ?? '';
         };
         const primero = refs.previos.querySelector(`input[value="${Number(idAgendamiento)}"]`) || refs.previos.querySelector('input');
         if (primero) { primero.checked = true; refs.previos.onchange({ target: primero }); }
@@ -638,7 +645,7 @@
             id_paciente: paciente.id_paciente, id_agendamiento: refs.previos.querySelector('input:checked')?.value || 0,
             id_profesional: refs.id_profesional.value, observaciones: refs.observaciones.value.trim()
         });
-        Salus.toast(`Entrada registrada con ${respuesta.agendamiento.profesional}.`);
+        Salus.toast(respuesta.agendamiento.id_profesional ? `Entrada registrada con ${respuesta.agendamiento.profesional}.` : 'Entrada registrada, sin profesional asignado.');
         ventanaEntrada.cerrar();
         alGuardar(respuesta.agendamiento);
     }
