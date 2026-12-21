@@ -486,6 +486,165 @@ table { border-collapse: collapse; }
     .acciones-impresion > small { text-align: left; }
 }
 
+/* ---------- Consultorio: pacientes, agenda, atención y ficha médica ---------- */
+.estado-cita { --color-estado: var(--muted); display: inline-flex; align-items: center; gap: 7px; font-size: .84rem; font-weight: 700; white-space: nowrap; }
+.estado-cita::before { content: ""; flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: var(--color-estado); }
+.acciones-pagina { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.acciones-pagina > input[type="search"] { flex: 0 0 290px; }
+.sin-corte, [aria-haspopup="menu"] { white-space: nowrap; }
+.acciones-juntas { flex-wrap: nowrap; }
+.tabla-compacta { min-width: 0; }
+.filtros-linea { display: flex; flex-wrap: wrap; gap: 10px; }
+.filtros-linea .campo { gap: 4px; margin: 0; }
+.filtros-linea label, .agenda-filtros label { color: var(--muted); font-size: .76rem; }
+.campo-cabecera { min-width: 250px; margin: 0; gap: 4px; }
+.paginacion { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 14px; }
+.campo-con-boton { display: flex; gap: 6px; }
+.campo-con-boton input { flex: 1 1 0; min-width: 0; }
+.campo-con-boton button { flex: 0 0 auto; }
+.field-grid.compacta { align-items: start; gap: 0 15px; }
+.field-grid.compacta > [data-completo] { min-width: 0; }
+.modal .mensaje:empty { min-height: 0; margin: 0; }
+.modal-footer .btn-danger:first-child { margin-right: auto; }
+.datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 18px; margin: 0; }
+.datos dt { color: var(--muted); font-size: .78rem; }
+.datos dd { margin: 2px 0 0; font-weight: 650; overflow-wrap: anywhere; }
+.titulo-bloque { margin: 6px 0 10px; font-size: 1rem; }
+
+.selector-paciente { position: relative; margin-bottom: 15px; }
+.selector-paciente .campo { margin: 0; }
+.opciones-paciente { display: grid; gap: 4px; max-height: 260px; margin-top: 6px; padding: 6px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.opcion-paciente { display: grid; justify-content: stretch; gap: 2px; padding: 8px 10px; background: var(--surface); color: var(--text); text-align: left; }
+.opcion-paciente:hover, .opcion-paciente:focus-visible { transform: none; background: var(--primary-soft); color: var(--text); }
+.opcion-paciente small { font-weight: 500; }
+.opcion-paciente.nueva { color: var(--primary); }
+.paciente-elegido { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--primary-soft); }
+.paciente-elegido small { display: block; margin-top: 2px; }
+.opciones-entrada { display: grid; gap: 6px; margin: 0 0 15px; padding: 0; border: 0; }
+.opciones-entrada legend { margin-bottom: 7px; font-weight: 700; }
+.opciones-entrada label { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.opciones-entrada label:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+.opciones-entrada input { flex: 0 0 auto; margin: 0; }
+.opciones-entrada small { display: block; font-weight: 500; }
+
+/* Agenda */
+.agenda-barra, .agenda-navegar { display: flex; align-items: center; gap: 8px; }
+.agenda-barra { justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+.agenda-navegar h2 { margin: 0 0 0 8px; }
+.agenda-navegar .icon-button { font-size: 1.3rem; }
+.agenda-vistas { display: flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.agenda-vistas button { border: 0; border-radius: 0; background: var(--surface); color: var(--text); }
+.agenda-vistas button:hover { transform: none; background: var(--surface-2); }
+.agenda-vistas button[aria-pressed="true"] { background: var(--btn-bg); color: var(--btn-text); }
+.agenda-filtros { display: grid; grid-template-columns: 170px repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.agenda-filtros .campo { gap: 4px; margin: 0; }
+.agenda-leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 10px; }
+.agenda-leyenda .estado-cita { font-weight: 500; }
+.agenda-mes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--border); border-radius: 12px; }
+.agenda-mes-dias { display: contents; }
+.agenda-mes-dias span { padding: 7px; background: var(--surface-2); color: var(--muted); font-size: .76rem; font-weight: 800; text-align: center; text-transform: uppercase; }
+.agenda-celda { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 118px; padding: 4px; border-top: 1px solid var(--border); border-left: 1px solid var(--border); cursor: pointer; }
+.agenda-celda:nth-child(7n + 2) { border-left: 0; }
+.agenda-celda:not(.pasado):hover { background: color-mix(in srgb, var(--primary-soft) 40%, transparent); }
+.agenda-celda.otro-mes { background: var(--surface-2); }
+.agenda-celda.pasado { cursor: default; }
+.agenda-celda.otro-mes .agenda-numero { color: var(--muted); }
+.agenda-numero, .agenda-mas { min-height: 26px; padding: 0 7px; background: transparent; color: var(--text); font-size: .84rem; }
+.agenda-numero { align-self: flex-start; min-width: 26px; border-radius: 999px; }
+.agenda-mas { justify-content: flex-start; color: var(--muted); font-size: .76rem; }
+.agenda-numero:hover, .agenda-mas:hover { transform: none; background: var(--primary-soft); color: var(--text); }
+.agenda-celda.hoy .agenda-numero, .agenda-dia-titulo.hoy b { background: var(--btn-bg); color: var(--btn-text); }
+.agenda-cantidad { display: none; }
+.cita, .cita-mes { --color-estado: var(--muted); display: block; border: 0; border-left: 4px solid var(--color-estado); border-radius: 6px; background: color-mix(in srgb, var(--color-estado) 22%, var(--surface)); color: var(--text); font-weight: 500; text-align: left; overflow: hidden; }
+.cita:hover, .cita-mes:hover { transform: none; background: color-mix(in srgb, var(--color-estado) 38%, var(--surface)); color: var(--text); }
+.cita-mes { flex: 0 0 auto; width: 100%; min-height: 21px; padding: 1px 5px; font-size: .76rem; white-space: nowrap; text-overflow: ellipsis; }
+.cita { position: absolute; z-index: 1; min-height: 0; padding: 1px 6px; font-size: .79rem; line-height: 1.35; }
+.cita.corta { white-space: nowrap; text-overflow: ellipsis; }
+.cita small { color: inherit; opacity: .8; }
+.cita i { color: var(--success); font-style: normal; font-weight: 900; }
+.cita.cancelada, .cita-mes.cancelada { opacity: .7; text-decoration: line-through; }
+.agenda-grilla { display: grid; grid-template-columns: 52px repeat(var(--dias), minmax(0, 1fr)); max-height: max(420px, calc(100vh - 330px)); overflow: auto; border: 1px solid var(--border); border-radius: 12px; }
+.agenda-esquina, .agenda-dia-titulo { position: sticky; top: 0; z-index: 3; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.agenda-esquina { left: 0; z-index: 4; }
+.agenda-dia-titulo { display: grid; place-items: center; min-height: 40px; border-left: 1px solid var(--border); color: var(--muted); font-size: .84rem; }
+.agenda-dia-titulo button { min-height: 34px; padding: 2px 10px; background: transparent; color: var(--text); font-weight: 600; }
+.agenda-dia-titulo button:hover { transform: none; background: var(--primary-soft); color: var(--text); }
+.agenda-dia-titulo b { min-width: 27px; padding: 3px 6px; border-radius: 999px; text-align: center; }
+.agenda-horas { position: sticky; left: 0; z-index: 2; background: var(--surface); }
+.agenda-horas span { position: absolute; right: 7px; color: var(--muted); font-size: .74rem; font-variant-numeric: tabular-nums; }
+.agenda-columna { position: relative; border-left: 1px solid var(--border); background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(color-mix(in srgb, var(--border) 45%, transparent) 1px, transparent 1px); background-size: 100% var(--hora), 100% calc(var(--hora) / 2); cursor: pointer; }
+.agenda-columna.pasado { background-color: var(--surface-2); cursor: default; }
+.agenda-ahora { position: absolute; z-index: 2; right: 0; left: 0; border-top: 2px solid var(--danger); pointer-events: none; }
+.agenda-marca { position: absolute; right: 3px; left: 0; padding: 2px 8px; border: 1px dashed var(--primary); border-radius: 6px; color: var(--primary); font-size: .76rem; font-weight: 700; pointer-events: none; }
+.movimientos { margin-top: 16px; }
+.movimientos summary { cursor: pointer; font-weight: 700; }
+.movimientos .comment { margin-top: 8px; }
+.movimientos .comment small { margin: 0; }
+
+/* Consulta en curso, historial y documentos */
+.consulta-actual { margin-bottom: 18px; border-color: var(--primary); }
+.acciones-consulta { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 14px; }
+.acciones-consulta .btn-danger { margin-left: auto; }
+.lista-documentos { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.lista-documentos li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.lista-documentos li > div:first-child { min-width: 0; }
+.lista-documentos small { display: block; margin-top: 2px; }
+.lista-documentos .table-actions { flex: 0 0 auto; }
+.lista-documentos .anulado strong { color: var(--muted); text-decoration: line-through; }
+.consulta-historial { display: grid; gap: 10px; margin-top: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.consulta-historial header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.consulta-historial h3, .consulta-historial p { margin: 0; }
+.consulta-historial > button { justify-self: start; }
+.marco-documento { display: block; width: 100%; height: min(62vh, 900px); border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.opciones-documento { margin-bottom: 12px; }
+.opciones-documento .campo { margin: 0; }
+.opciones-documento .help-text { margin: 7px 0 0; }
+.seccion-certificado { display: grid; gap: 7px; margin-bottom: 12px; }
+.seccion-certificado p { margin: 0; }
+.texto-fijo { padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted); white-space: pre-line; }
+.bloque-receta { margin-bottom: 14px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.bloque-receta .campo:last-child { margin-bottom: 0; }
+.titulo-bloque.separado { margin-top: 20px; }
+.pie-bloque { display: flex; margin-top: 10px; align-items: center; justify-content: space-between; gap: 12px; }
+.previa-plantilla p { margin: 0 0 12px; line-height: 1.7; white-space: pre-line; }
+.previa-plantilla mark { padding: 1px 5px; border-radius: 5px; background: var(--primary-soft); color: var(--primary); }
+.previa-plantilla mark.desconocido { background: var(--danger-soft); color: var(--danger); }
+.lista-medicamentos { display: grid; gap: 8px; }
+.lista-medicamentos:not(:empty) { margin-bottom: 14px; }
+.fila-medicamento { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+
+/* Ficha médica: ocupa toda la pantalla, sin menú lateral. */
+.pantalla-completa .sidebar, .pantalla-completa .sidebar-backdrop, .pantalla-completa .topbar, .pantalla-completa .app-footer { display: none; }
+.pantalla-completa .app-frame { margin-left: 0; }
+.pantalla-completa .page-content { max-width: 1120px; padding-top: 0; }
+.ficha { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.ficha > * { margin: 0; }
+.ficha-barra { position: sticky; top: 0; z-index: 25; display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border); background: var(--bg); }
+.ficha-titulo { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-width: 0; }
+.ficha-titulo h1 { margin: 0; font-size: 1.25rem; }
+.ficha-acciones { display: flex; gap: 9px; }
+.estado-guardado { color: var(--muted); font-size: .86rem; font-weight: 650; }
+.estado-guardado[data-tipo="guardado"] { color: var(--success); }
+.estado-guardado[data-tipo="pendiente"] { color: var(--warn-text); }
+.estado-guardado[data-tipo="error"] { color: var(--danger); }
+.aviso-ficha { position: sticky; top: 62px; z-index: 24; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-color: var(--danger); background: var(--danger-soft); }
+.aviso-ficha > span:last-child { display: flex; gap: 8px; }
+#secciones { display: grid; gap: 14px; }
+.ficha-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 16px; }
+.ficha-campos .campo { align-content: start; margin: 0; }
+.ficha-campos .dato-textarea, .ficha-campos > p { grid-column: 1 / -1; margin: 0; }
+.ficha-campos .dato-text { grid-column: span 2; }
+.ficha-campos textarea { min-height: 62px; resize: none; overflow: hidden; }
+.ficha-campos :disabled { background: var(--surface-2); color: var(--text); opacity: 1; }
+.ficha-campos [aria-invalid="true"], #motivo[aria-invalid="true"] { border-color: var(--danger); }
+.etiqueta-dato { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.quitar-dato { min-height: 0; padding: 0 4px; background: transparent; color: var(--danger); font-size: .78rem; }
+.quitar-dato:hover { transform: none; background: transparent; color: var(--danger); text-decoration: underline; }
+.con-unidad { display: flex; align-items: center; gap: 8px; }
+.con-unidad input { flex: 1 1 0; min-width: 0; }
+.con-unidad span { flex: 0 0 auto; color: var(--muted); }
+.ficha-firma > div { display: grid; justify-items: center; gap: 2px; width: min(340px, 100%); margin: 0 auto; padding-top: 8px; border-top: 1px solid var(--text); text-align: center; }
+
 /* ---------- Celulares y tablets ---------- */
 /* Lo que agrega app.js para pantallas chicas no se ve en PC. */
 .solo-movil, .btn-filtros, .filtros-activos, .menu-impresion-boton, .barra-seleccion, .panel-filtros, .btn-nuevo { display: none; }
@@ -635,6 +794,53 @@ table { border-collapse: collapse; }
     .barra-seleccion button { width: 100%; }
     body:has(.barra-seleccion:not([hidden])) .app-frame { padding-bottom: 76px; }
     body:has(.barra-seleccion:not([hidden])) .toast-region { bottom: 88px; }
+
+    /* Consultorio. */
+    .acciones-pagina > .boton-principal { flex: 1 1 100%; order: 9; }
+    .panel-filtros .filtros-linea { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .panel-filtros .filtros-linea .campo:last-child { grid-column: 1 / -1; }
+    .page-header > .campo-cabecera { width: 100%; }
+    .modal-footer .btn-danger:first-child { margin-right: 0; }
+    .modal-documento .modal-body { padding: 8px; }
+    .marco-documento { height: 60vh; height: 60dvh; }
+    .agenda-navegar { flex-wrap: wrap; width: 100%; }
+    .agenda-navegar h2 { order: -1; flex: 1 1 100%; margin: 0 0 4px; font-size: 1.05rem; }
+    .agenda-navegar .icon-button { width: 44px; }
+    .agenda-navegar #btnHoy { flex: 1 1 auto; }
+    .agenda-vistas { width: 100%; }
+    .agenda-vistas button { flex: 1 1 0; }
+    .datos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .agenda-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+    .agenda-filtros .campo > * { min-width: 0; }
+    .agenda-filtros:not(.abierto) .campo:not(:first-child) { display: none; }
+    .agenda-filtros .campo:last-child { grid-column: 1 / -1; }
+    .agenda-leyenda { gap: 4px 12px; }
+    .agenda-leyenda .estado-cita { font-size: .78rem; }
+    /* La semana se desliza de costado dentro de su recuadro; el día entra entero. */
+    .agenda-grilla { max-height: 70vh; max-height: 70dvh; overscroll-behavior: contain; }
+    .agenda-grilla:not(.un-dia) { grid-template-columns: 46px repeat(var(--dias), 118px); }
+    /* En el mes solo entra la cantidad: al tocar el día se abre su detalle. */
+    .agenda-celda { align-items: center; min-height: 58px; cursor: pointer; }
+    .agenda-celda .cita-mes, .agenda-celda .agenda-mas { display: none; }
+    .agenda-numero { align-self: center; min-height: 28px; pointer-events: none; }
+    .agenda-dia-titulo button { min-height: 44px; }
+    .agenda-cantidad { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--primary-soft); color: var(--text); font-size: .76rem; font-weight: 700; }
+    .acciones-consulta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .acciones-consulta .btn-danger { grid-column: 1 / -1; margin-left: 0; }
+    .lista-documentos li { flex-direction: column; align-items: stretch; }
+    .lista-documentos .table-actions button { flex: 1 1 0; min-height: 44px; }
+    .consulta-historial { padding: 11px; }
+    .consulta-historial > button { justify-self: stretch; }
+    .ficha-barra { flex-wrap: wrap; gap: 8px; }
+    .ficha-titulo h1 { font-size: 1.05rem; }
+    .ficha-titulo { flex: 1 1 0; }
+    .ficha-acciones { flex: 1 1 100%; }
+    .ficha-acciones button { flex: 1 1 0; }
+    .aviso-ficha { top: 118px; }
+    .ficha-campos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .ficha-campos .dato-text { grid-column: 1 / -1; }
+    .ficha-seccion .card-header { margin-bottom: 10px; }
+    .quitar-dato { min-height: 32px; padding: 0 8px; }
 }
 
 /* El atributo hidden siempre oculta, aunque el elemento tenga display propio (p. ej. botones inline-flex). */

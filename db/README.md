@@ -259,6 +259,30 @@ alineación; el servidor descarta cualquier otro HTML. En Urología la opción �
 texto cuando falta el izquierdo o el derecho. La fecha del estudio se guarda como
 `{fecha}`, por lo que sigue a la del postulante si después se corrige.
 
+## Consultorio
+
+`V59` crea las tablas, `V60` los permisos y menús, y `V61` las 21 plantillas de certificados.
+
+| Tabla | Contenido |
+|---|---|
+| `especialidades`, `agendamiento_estados` | Catálogos. Los estados se reconocen por `codigo`, que no cambia |
+| `agendamientos` | Citas y entradas. Un reagendamiento cancela la cita y crea otra enlazada |
+| `consultas` | Una por agendamiento atendido, con inicio, fin y responsable |
+| `consultas_borradores` | Ficha sin guardar, por consulta. Se borra al guardar o finalizar |
+| `consultas_documentos` | Fichas, certificados y recetas: contenido final en JSON |
+| `consultas_documentos_versiones` | Cada versión guardada, con autor, fecha y motivo |
+| `certificado_plantillas` | Plantillas editables. Cada documento guarda su propia copia |
+
+- El profesional responsable sale siempre de la sesión. Es profesional quien tiene un rol con
+  `consultorio.atender`; un ADMIN solo cuenta si cargó su número de registro.
+- Un profesional ve en el historial sus propias consultas; con `consultorio.ver_todos`, todas.
+- Los documentos no se borran: se anulan con un motivo o se rectifican con otra versión.
+- Altas, cambios, impresiones y accesos al historial quedan en la auditoría (`backend/auditoria_service.php`).
+- Los PDF salen de `reportes/consultorio.php` y su diseño está en `reportes/consultorio_html.php`,
+  que también usa la vista previa.
+- `pacientes.origen` distingue a los pacientes cargados en CONSULTORIO, para que no aparezcan ni
+  numeren en POSTULANTES.
+
 ## Catálogos referenciales para nuevas instalaciones
 
 Escuelas, menús, permisos, roles y sus permisos, convenios y arreadores, estudios

@@ -75,6 +75,10 @@ $titulosRuta = [
     'universidades.php' => 'Universidades', 'titulos.php' => 'Títulos profesionales',
     'atenciones.php' => 'Asignaciones de atención',
     'estudios_postulantes.php' => 'Estudios postulantes',
+    'agendamiento.php' => 'Agendamiento', 'consultorio.php' => 'Consultorio',
+    'ficha_medica.php' => 'Ficha médica', 'especialidades.php' => 'Especialidades',
+    'agendamiento_estados.php' => 'Estados de agendamiento',
+    'certificado_plantillas.php' => 'Plantillas de certificados',
     'perfil.php' => 'Mi perfil',
 ];
 $tituloActual = $tituloPagina ?? ($titulosRuta[$rutaActual] ?? 'Salus Infirmorum');
@@ -90,7 +94,8 @@ $tituloActual = $tituloPagina ?? ($titulosRuta[$rutaActual] ?? 'Salus Infirmorum
     <link rel="stylesheet" href="assets/css/app.css?v=<?= (int) @filemtime(__DIR__ . '/assets/css/app.css') ?>">
     <script src="assets/js/app.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/app.js') ?>"></script>
 </head>
-<body class="<?= $temaOscuro ? 'theme-dark' : '' ?>">
+<?php // $clasePagina: la página puede pedir, por ejemplo, "pantalla-completa" (sin menú lateral). ?>
+<body class="<?= trim(($temaOscuro ? 'theme-dark ' : '') . htmlspecialchars($clasePagina ?? '', ENT_QUOTES, 'UTF-8')) ?>">
 <div class="app-shell">
     <div class="sidebar-backdrop" aria-hidden="true"></div>
     <aside class="sidebar" aria-label="Navegación principal">

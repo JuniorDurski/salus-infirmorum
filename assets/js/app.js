@@ -18,11 +18,15 @@
             let data;
             try { data = await response.json(); }
             catch (_) { throw new Error('El servidor devolvió una respuesta no válida.'); }
-            if (response.status === 401) {
+            // sinRedirigir: la pantalla tiene datos sin guardar y maneja ella misma la sesión vencida.
+            if (response.status === 401 && !options.sinRedirigir) {
                 location.href = 'login.php';
                 throw new Error('La sesión expiró.');
             }
-            if (!response.ok || data?.status === 'error') throw new Error(data?.mensaje || 'No se pudo completar la operación.');
+            if (!response.ok || data?.status === 'error') {
+                // estado y datos permiten reaccionar al motivo (por ejemplo, datos.codigo).
+                throw Object.assign(new Error(data?.mensaje || 'No se pudo completar la operación.'), { estado: response.status, datos: data || {} });
+            }
             return data;
         },
         // "001 · NOMBRE" cuando el postulante tiene orden en su registro; si no, solo el nombre.

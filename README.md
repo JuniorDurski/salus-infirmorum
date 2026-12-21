@@ -49,11 +49,32 @@ La migración `V25` reactiva **PACIENTES** como módulo permanente en
 `pacientes.php` y asigna al módulo estacional **POSTULANTES** su propia ruta
 `postulantes.php`. Ambas pantallas comparten los registros y el backend clínico,
 pero son archivos completos e independientes para permitir que sus acciones
-evolucionen por separado. También normaliza `informe_lab.php` y
+evolucionen por separado. Desde `V60`, `pacientes.php` pertenece a **CONSULTORIO**. También normaliza `informe_lab.php` y
 `estudios_postulantes.php`.
 
 La migración `V26` deja **ESTUDIOS** exclusivamente dentro de POSTULANTES,
 inmediatamente debajo de ESCUELAS, y ordena todos los submódulos del área.
+
+## Consultorio
+
+Las migraciones `V59` a `V61` agregan el menú **CONSULTORIO**, con **PACIENTES** (que pasa a
+este menú), **AGENDAMIENTO** y **CONSULTORIO**, y en REFERENCIALES las especialidades, los
+estados de agendamiento y las plantillas de certificados.
+
+1. **Pacientes:** datos, historial médico, registro de entrada y de agendamiento.
+2. **Agendamiento:** calendario por mes, semana y día. Un paciente entra al consultorio cuando su
+   agendamiento de hoy está Confirmado.
+3. **Consultorio:** cada profesional ve sus pacientes del día, los atiende de a uno y carga la
+   ficha médica, los certificados y las recetas. Al finalizar, los documentos quedan cerrados;
+   una corrección posterior es una rectificación con motivo que conserva la versión original.
+
+Antes de usarlo:
+
+- Cada profesional carga su título, especialidad y **número de registro** en **MI PERFIL**. Sin el
+  registro puede atender, pero no emitir certificados ni recetas.
+- En **SEGURIDAD > ROLES** se revisa quién tiene los permisos nuevos (ver `db/README.md`).
+
+Un paciente cargado en CONSULTORIO no aparece en POSTULANTES hasta que se lo registra allí.
 
 ## Arreadores y pagos
 
