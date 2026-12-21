@@ -34,7 +34,7 @@ include 'menu.php';
 
 <section class="card postulantes-finanzas">
     <div class="card-header"><div><h2>Convenios</h2><p class="help-text" id="resumenConvenios">Cargando…</p></div></div>
-    <div class="table-wrap"><table class="data-table">
+    <div class="table-wrap"><table class="data-table tabla-movil">
         <thead><tr><th>Escuela / arreador</th><th>Orden desde</th><th>Hombres</th><th>Mujeres</th><th>Comisión</th><th>Clínica</th><th>Acciones</th></tr></thead>
         <tbody id="tablaConvenios"><tr><td colspan="7" class="empty-state">Cargando…</td></tr></tbody>
     </table></div>
@@ -42,7 +42,7 @@ include 'menu.php';
 
 <dialog class="modal modal-wide" id="modalListaArreadores">
     <div class="modal-header"><div><span class="eyebrow">Catálogo</span><h2>Arreadores</h2><p class="help-text" id="resumenArreadores">Cargando…</p></div><button class="icon-button" type="button" onclick="modalListaArreadores.close()" aria-label="Cerrar">×</button></div>
-    <div class="modal-body"><div class="table-wrap"><table class="data-table">
+    <div class="modal-body"><div class="table-wrap"><table class="data-table tabla-movil">
         <thead><tr><th>Nombre</th><th>Contacto</th><th>Estado</th><th>Acciones</th></tr></thead>
         <tbody id="tablaArreadores"><tr><td colspan="4" class="empty-state">Cargando…</td></tr></tbody>
     </table></div></div>

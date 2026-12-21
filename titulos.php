@@ -29,7 +29,7 @@ include 'menu.php';
 
     <section class="panel-seguridad">
         <div class="card-header"><div><h2>Títulos registrados</h2><p class="help-text" id="resumenTitulos">Cargando…</p></div><select id="estadoTitulo" style="width:auto"><option value="activos">Activos</option><option value="todos">Todos</option><option value="inactivos">Inactivos</option></select></div>
-        <div class="table-wrap"><table class="data-table">
+        <div class="table-wrap"><table class="data-table tabla-movil">
             <thead><tr><th>Título</th><th>Abreviatura</th><th>Aplicación</th><th>Estado</th><th>Acciones</th></tr></thead>
             <tbody id="tablaTitulos"><tr><td colspan="5" class="empty-state">Cargando…</td></tr></tbody>
         </table></div>
@@ -38,10 +38,12 @@ include 'menu.php';
 
 <script>
 const puedeEditarTitulos=<?= $puedeEditar?'true':'false' ?>;let titulos=[];
+// Pantallas chicas: el formulario se abre con el botón o al editar.
+const formularioMovil=puedeEditarTitulos?Salus.formularioMovil(panelTitulo,'+ Nuevo título',()=>titulo.focus()):null;
 async function cargarTitulos(){try{titulos=await Salus.json('backend/referencialesAdminDAO.php?entidad=titulos&q=listar');renderTitulos();}catch(error){Salus.toast(error.message,'error');}}
 function renderTitulos(){const termino=buscarTitulos.value.trim().toLowerCase(),estado=estadoTitulo.value;const datos=titulos.filter(t=>(estado==='todos'||(estado==='activos'&&Number(t.activo))||(estado==='inactivos'&&!Number(t.activo)))&&(!termino||`${t.titulo} ${t.abreviatura}`.toLowerCase().includes(termino)));resumenTitulos.textContent=`${datos.length} de ${titulos.length} título(s)`;tablaTitulos.innerHTML=datos.length?datos.map(t=>`<tr><td><strong>${Salus.escape(t.titulo)}</strong></td><td><span class="code">${Salus.escape(t.abreviatura)}</span></td><td>${Number(t.es_femenino)?'<span class="badge badge-muted">Mujer</span>':'<span class="badge badge-muted">Hombre</span>'}</td><td>${Number(t.activo)?'<span class="badge badge-success">Activo</span>':'<span class="badge badge-danger">Inactivo</span>'}</td><td><div class="table-actions">${puedeEditarTitulos?`<button class="btn-small btn-secondary" onclick="editarTitulo(${t.id_titulo})">Editar</button><button class="btn-small ${Number(t.activo)?'btn-danger':'btn-secondary'}" onclick="estadoTituloRegistro(${t.id_titulo},${Number(t.activo)?0:1})">${Number(t.activo)?'Desactivar':'Activar'}</button>`:''}</div></td></tr>`).join(''):'<tr><td colspan="5" class="empty-state">No se encontraron títulos.</td></tr>';}
-function editarTitulo(id){const t=titulos.find(x=>Number(x.id_titulo)===Number(id));if(!t)return;id_titulo.value=t.id_titulo;titulo.value=t.titulo;abreviatura.value=t.abreviatura;es_femenino.value=t.es_femenino;panelTitulo.scrollIntoView({behavior:'smooth'});}
-function limpiarTitulo(){formTitulo.reset();id_titulo.value='';mensaje.textContent='';}
+function editarTitulo(id){const t=titulos.find(x=>Number(x.id_titulo)===Number(id));if(!t)return;id_titulo.value=t.id_titulo;titulo.value=t.titulo;abreviatura.value=t.abreviatura;es_femenino.value=t.es_femenino;formularioMovil?.abrir();panelTitulo.scrollIntoView({behavior:'smooth'});}
+function limpiarTitulo(){formularioMovil?.cerrar();formTitulo.reset();id_titulo.value='';mensaje.textContent='';}
 if(puedeEditarTitulos)formTitulo.addEventListener('submit',async event=>{event.preventDefault();try{await Salus.json('backend/referencialesAdminDAO.php?entidad=titulos&q=guardar',{method:'POST',body:new FormData(formTitulo)});Salus.toast('Título guardado.');limpiarTitulo();cargarTitulos();}catch(error){mensaje.textContent=error.message;}});
 async function estadoTituloRegistro(id,activo){try{await Salus.json('backend/referencialesAdminDAO.php?entidad=titulos&q=cambiar_estado',{method:'POST',body:Salus.form({id_titulo:id,activo})});Salus.toast(activo?'Título activado.':'Título desactivado.');cargarTitulos();}catch(error){Salus.toast(error.message,'error');}}
 buscarTitulos.addEventListener('input',renderTitulos);estadoTitulo.addEventListener('change',renderTitulos);cargarTitulos();

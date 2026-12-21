@@ -58,6 +58,14 @@ include 'menu.php';
 .eco-lote-carpetas li { align-items: center; background: var(--surface-2); border-radius: 8px; display: flex; gap: 8px; justify-content: space-between; padding: 5px 6px 5px 10px; }
 .eco-lote-carpetas li label { align-items: center; cursor: pointer; display: flex; gap: 8px; min-width: 0; width: 100%; }
 .eco-lote-carpetas li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 820px) {
+    .eco-lote-tabla select { min-width: 0; }
+    .eco-lote-miniatura { width: 118px !important; }
+    .eco-lote-miniatura .badge { max-width: 100%; font-size: .62rem; padding-inline: 4px; }
+    table.eco-lote-tabla.tabla-movil tbody td.eco-lote-estudios { display: flex; }
+    .eco-lote-estudios::before { flex: 1 1 100%; }
+    .eco-lote-origenes { grid-template-columns: minmax(0, 1fr); }
+}
 </style>
 
 <div class="page-header">
@@ -220,8 +228,8 @@ include 'menu.php';
         <div id="loteEcoPaso2" hidden>
             <div class="eco-lote-resumen" id="loteEcoResumen"></div>
             <p class="help-text" style="margin-top:0">Revise a quién corresponde cada carpeta. Puede corregir el postulante o elegir «No cargar».</p>
-            <div class="table-wrap"><table class="data-table eco-lote-tabla">
-                <thead><tr><th>Carpeta</th><th>Postulante</th><th>Se cargará como</th></tr></thead>
+            <div class="table-wrap"><table class="data-table tabla-movil eco-lote-tabla">
+                <thead><tr><th>Carpeta</th><th data-ancho>Postulante</th><th data-ancho>Se cargará como</th></tr></thead>
                 <tbody id="loteEcoFilas"></tbody>
             </table></div>
             <label class="eco-print-option" style="margin-top:12px">

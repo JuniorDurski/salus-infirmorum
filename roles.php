@@ -36,8 +36,8 @@ include 'menu.php';
 
     <section class="panel-seguridad">
         <div class="card-header"><div><h2>Roles configurados</h2><p class="help-text" id="resumenRoles">Cargando…</p></div></div>
-        <div class="table-wrap"><table class="tabla-seguridad">
-            <thead><tr><th>Código</th><th>Nombre</th><th>Permisos</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <div class="table-wrap"><table class="tabla-seguridad tabla-movil">
+            <thead><tr><th>Código</th><th data-principal>Nombre</th><th data-ancho>Permisos</th><th>Estado</th><th>Acciones</th></tr></thead>
             <tbody id="tablaRoles"></tbody>
         </table></div>
     </section>
@@ -56,6 +56,8 @@ include 'menu.php';
 <script>
 const puedeEditarRoles = <?= $puedeEditar ? 'true' : 'false' ?>;
 let roles = [], permisos = [], rolModal = null, tipoModal = 'funcional';
+// Pantallas chicas: el formulario se abre con el botón o al editar.
+const formularioMovil = Salus.formularioMovil(panelRol, puedeEditarRoles ? '+ Nuevo rol' : '', () => codigo.focus());
 
 async function cargarRoles() {
     try {
@@ -105,9 +107,10 @@ function editarRol(id) {
     const rol = roles.find(r => Number(r.id_rol) === Number(id)); if (!rol) return;
     id_rol.value=rol.id_rol; codigo.value=rol.codigo; nombre.value=rol.nombre; descripcion.value=rol.descripcion||'';
     document.querySelectorAll('#listaPermisos input').forEach(c => c.checked=rol.permiso_ids.map(Number).includes(Number(c.value)));
+    formularioMovil.abrir();
     panelRol.scrollIntoView({behavior:'smooth'});
 }
-function limpiarRol(){formRol.reset();id_rol.value='';codigo.disabled=false;buscarPermisosRol.value='';filtrarSelectorPermisos();mensaje.textContent='';}
+function limpiarRol(){formularioMovil.cerrar();formRol.reset();id_rol.value='';codigo.disabled=false;buscarPermisosRol.value='';filtrarSelectorPermisos();mensaje.textContent='';}
 
 async function estadoRol(id,activo){
     try{await Salus.json('backend/rolesDAO.php?q=cambiar_estado',{method:'POST',body:Salus.form({id_rol:id,activo})});Salus.toast(activo?'Rol activado.':'Rol desactivado.');cargarRoles();}

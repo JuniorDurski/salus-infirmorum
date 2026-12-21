@@ -14,7 +14,7 @@ include 'menu.php';
     </div>
     <div class="header-actions">
         <div class="search-box"><input type="search" id="buscarMenus" placeholder="Buscar menú, ruta o URL…" aria-label="Buscar menús"></div>
-        <?php if ($puedeEditar): ?><button type="button" onclick="nuevoMenu()">+ Nuevo menú</button><?php endif; ?>
+        <?php if ($puedeEditar): ?><button type="button" class="solo-pc" onclick="nuevoMenu()">+ Nuevo menú</button><?php endif; ?>
     </div>
 </div>
 
@@ -77,8 +77,8 @@ include 'menu.php';
     <section class="card">
         <div class="card-header"><div><h2>Árbol configurado</h2><p class="help-text" id="resumenMenus">Cargando menús…</p></div></div>
         <div class="table-wrap">
-            <table class="data-table">
-                <thead><tr><th>Ruta / etiqueta</th><th>Destino</th><th>Acceso</th><th>Estado</th><th></th></tr></thead>
+            <table class="data-table tabla-movil">
+                <thead><tr><th>Ruta / etiqueta</th><th data-ancho>Destino</th><th>Acceso</th><th>Estado</th><th></th></tr></thead>
                 <tbody id="tablaMenus"><tr><td colspan="5" class="empty-state">Cargando menús…</td></tr></tbody>
             </table>
         </div>
@@ -88,6 +88,8 @@ include 'menu.php';
 <script>
 const puedeEditarMenus = <?= $puedeEditar ? 'true' : 'false' ?>;
 let menus = [], roles = [];
+// Pantallas chicas: el formulario se abre con el botón o al editar.
+const formularioMovil = Salus.formularioMovil(panelFormulario, puedeEditarMenus ? '+ Nuevo menú' : '', () => segmento.focus());
 
 async function cargarMenus() {
     try {
@@ -142,10 +144,12 @@ function editarMenu(id) {
     icono.value = m.icono || ''; orden.value = m.orden;
     visible_todos.checked = Number(m.visible_todos) === 1; activo.checked = Number(m.activo) === 1;
     renderRoles(m.rol_ids);
+    formularioMovil.abrir();
     actualizarPermisoPrevio(); document.getElementById('panelFormulario').scrollIntoView({behavior:'smooth'});
 }
 
 function limpiarMenu() {
+    formularioMovil.cerrar();
     formMenu.reset(); id_menu.value = ''; activo.checked = true;
     renderPadres(); renderRoles(); actualizarPermisoPrevio(); mensaje.textContent = '';
 }

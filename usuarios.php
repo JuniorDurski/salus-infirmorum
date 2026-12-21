@@ -10,7 +10,7 @@ include 'menu.php';
     <div class="search-box"><input type="search" id="buscarUsuarios" placeholder="Buscar usuario, nombre, CI, correo o rol…" aria-label="Buscar usuarios"></div>
 </div>
 <main class="seguridad-grid">
-    <section class="panel-seguridad">
+    <section class="panel-seguridad" id="panelUsuario">
         <h2>Usuario</h2>
         <form id="formUsuario">
             <input type="hidden" name="id_usuario" id="id_usuario">
@@ -28,8 +28,8 @@ include 'menu.php';
     </section>
     <section class="panel-seguridad">
         <div class="card-header"><div><h2>Usuarios</h2><p class="help-text" id="resumenUsuarios">Cargando…</p></div></div>
-        <div class="table-wrap"><table class="tabla-seguridad">
-            <thead><tr><th>Usuario</th><th>Nombre</th><th>CI / correo</th><th>Roles</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <div class="table-wrap"><table class="tabla-seguridad tabla-movil">
+            <thead><tr><th>Usuario</th><th data-principal>Nombre</th><th>CI / correo</th><th>Roles</th><th>Estado</th><th>Acciones</th></tr></thead>
             <tbody id="tablaUsuarios"></tbody>
         </table></div>
     </section>
@@ -68,6 +68,8 @@ const puedeEditarUsuarios = <?= $puedeEditar ? 'true' : 'false' ?>;
 const csrfUsuarios = <?= json_encode(tokenCsrf()) ?>;
 let usuariosDatos = [];
 let rolesDatos = [];
+// Pantallas chicas: el formulario se abre con el botón o al editar.
+const formularioMovil = Salus.formularioMovil(panelUsuario, puedeEditarUsuarios ? '+ Nuevo usuario' : '', () => usuario.focus());
 
 async function cargarUsuarios() {
     const [usuarios, roles] = await Promise.all([
@@ -111,13 +113,14 @@ function editarUsuario(id) {
     id_usuario.value = u.id_usuario; usuario.value = u.usuario; nombre.value = u.nombre;
     ci.value = u.ci; correo.value = u.correo || ''; clave.value = ''; grupoClave.style.display = 'none';
     document.querySelectorAll('#listaRoles input').forEach(c => c.checked = u.rol_ids.map(Number).includes(Number(c.value)));
+    formularioMovil.abrir();
 }
-function limpiarUsuario() { formUsuario.reset(); id_usuario.value = ''; grupoClave.style.display = ''; }
+function limpiarUsuario() { formularioMovil.cerrar(); formUsuario.reset(); id_usuario.value = ''; grupoClave.style.display = ''; }
 formUsuario.addEventListener('submit', async e => {
     e.preventDefault();
     const r = await fetch('backend/usuariosDAO.php?q=guardar', {method:'POST', body:new FormData(formUsuario)}); const d = await r.json();
     mensaje.textContent = d.mensaje || (d.status === 'ok' ? 'Usuario guardado.' : 'Error');
-    if (d.status === 'ok') { limpiarUsuario(); cargarUsuarios(); }
+    if (d.status === 'ok') { Salus.toast(d.mensaje || 'Usuario guardado.'); mensaje.textContent = ''; limpiarUsuario(); cargarUsuarios(); }
 });
 async function estadoUsuario(id, activo) {
     if (!confirm(activo ? '¿Activar usuario?' : '¿Desactivar usuario?')) return;

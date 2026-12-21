@@ -553,21 +553,23 @@ table { border-collapse: collapse; }
 
     /* Tablas: cada fila es una tarjeta. app.js copia el título de cada columna en data-etiqueta. */
     .table-wrap:has(> .tabla-movil) { overflow: visible; border: 0; border-radius: 0; }
-    table.data-table.tabla-movil { display: block; min-width: 0; background: transparent; }
+    table.tabla-movil.tabla-movil { display: block; min-width: 0; background: transparent; }
     .tabla-movil thead { display: none; }
     .tabla-movil tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
     .tabla-movil tbody tr { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 10px 12px; padding: 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
     .tabla-movil tbody tr:has(.empty-state) { grid-column: 1 / -1; }
     .tabla-movil tbody tr:has(.celda-check input:checked) { border-color: var(--primary); background: color-mix(in srgb, var(--primary-soft) 45%, var(--surface)); }
-    table.data-table.tabla-movil tbody td { display: block; width: auto; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+    table.tabla-movil.tabla-movil tbody td { display: block; width: auto; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
     .tabla-movil td[data-etiqueta]::before { content: attr(data-etiqueta); display: block; margin-bottom: 2px; color: var(--muted); font-size: .72rem; font-weight: 700; }
     .tabla-movil tbody td.celda-principal, .tabla-movil tbody td.celda-acciones, .tabla-movil tbody td.empty-state { grid-column: 1 / -1; }
-    .tabla-movil tbody td.celda-principal { order: -1; }
+    .tabla-movil tbody td.celda-ancha, .tabla-movil tbody td[colspan] { grid-column: 1 / -1; }
+    .tabla-movil tbody td.celda-principal { order: -1; padding-left: 0 !important; font-weight: 700; }
+    .tabla-movil .celda-principal small { font-weight: 400; }
     .tabla-postulantes td:nth-child(2) { order: 1; }
     .tabla-postulantes td:nth-child(3) { order: 2; }
     .tabla-postulantes td:nth-child(5) { order: 3; }
     .tabla-movil tr:has(.celda-check) .celda-principal { padding-right: 40px !important; }
-    table.data-table.tabla-movil tbody td.celda-check { position: absolute; top: 10px; right: 10px; }
+    table.tabla-movil.tabla-movil tbody td.celda-check { position: absolute; top: 10px; right: 10px; }
     .tabla-movil .celda-check input, .check-todos input { width: 26px; height: 26px; margin: 0; }
     .tabla-movil .celda-acciones .table-actions { display: flex; gap: 8px; }
     .tabla-movil .celda-acciones button { flex: 1 1 120px; min-height: 44px; }
@@ -576,8 +578,57 @@ table { border-collapse: collapse; }
     .tabla-movil.con-seleccion thead { display: block; margin-bottom: 10px; }
     .tabla-movil.con-seleccion thead tr { display: block; }
     .tabla-movil.con-seleccion thead th { display: none; }
-    table.data-table.tabla-movil.con-seleccion thead th:first-child { display: block; width: auto; padding: 0 2px; border: 0; background: transparent; text-align: left !important; }
+    table.tabla-movil.tabla-movil.con-seleccion thead th:first-child { display: block; width: auto; padding: 0 2px; border: 0; background: transparent; text-align: left !important; }
     .check-todos { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: .88rem; letter-spacing: 0; text-transform: none; }
+
+    /* Total al pie de una tabla con tarjetas. */
+    .tabla-movil tfoot, .tabla-movil tfoot tr { display: grid; gap: 10px; }
+    .tabla-movil tfoot { margin-top: 10px; }
+    .tabla-movil tfoot tr { padding: 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+    table.tabla-movil.tabla-movil tfoot td { display: block; padding: 0; border: 0; }
+    .tabla-movil tfoot button { width: 100%; min-height: 44px; }
+
+    /* Atenciones y Arreadores. */
+    .card-header { flex-wrap: wrap; }
+    .card-header > .header-actions, .page-header > .header-actions { flex-wrap: wrap; justify-content: flex-start; }
+    .card-header > .header-actions > input { flex: 1 1 150px; width: auto; min-width: 0; }
+    .page-header > .header-actions > button { flex: 1 1 auto; }
+    .attention-workspace { scroll-margin-top: 62px; }
+    .attention-workspace-actions { width: 100%; }
+    .attention-workspace-actions .status-filter { flex: 1 1 auto; }
+    .attention-workspace-actions .icon-button { width: 44px; min-width: 44px; }
+    .attention-toolbar > * { flex: 1 1 auto; }
+    .attention-toolbar > .badge { flex: 1 1 100%; justify-content: center; }
+    .attention-order { text-align: left !important; }
+    .attention-table tbody td.attention-order, .attention-table tbody td.attention-order ~ td:last-child { order: -2; }
+    .single-study { grid-template-columns: minmax(0, 1fr) auto; }
+    .attention-table .inline-study { min-width: 0; }
+    .finance-filter-grid { grid-template-columns: 110px minmax(0, 1fr); gap: 10px; }
+    .finance-filter-grid > .campo:last-child { grid-column: 1 / -1; }
+
+    /* Ventanas emergentes: casi toda la pantalla, título y botones siempre a la vista. */
+    dialog.modal { width: calc(100vw - 16px); max-width: none; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-wrap: anywhere; }
+    dialog.modal-small { width: min(420px, calc(100vw - 16px)); }
+    .modal button, .modal .btn, .modal .badge { overflow-wrap: normal; }
+    .modal .badge { flex-shrink: 0; }
+    #filasPago .payment-method-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "metodo metodo" "monto quitar" "obs obs" "saldo saldo"; }
+    .modal-header { align-items: flex-start; padding: 12px 14px 10px; }
+    .modal-header > div { min-width: 0; }
+    .modal-header h2 { font-size: 1.05rem; }
+    .modal-header .icon-button { width: 44px; min-width: 44px; }
+    .modal-body, .attention-detail, .observation-body { padding: 14px; }
+    .modal > .campo { margin: 14px 14px 10px; }
+    .permission-list { padding: 4px 14px 14px; }
+    .modal-footer { gap: 8px !important; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+    .modal-footer button { flex: 1 1 auto; margin-right: 0 !important; }
+    .selection-list { min-height: 0; max-height: 210px; }
+    .payment-section { padding: 12px; }
+    .payment-summary-grid, .payment-modal .payment-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .payment-summary-grid > div { padding: 9px 10px; }
+    .payment-layout, .recibos-modal-historial .payment-layout { grid-template-columns: minmax(0, 1fr); }
+    .payment-edit-form { grid-template-columns: minmax(0, 1fr); }
+    .payment-edit-actions button { flex: 1 1 0; }
+    body:has(dialog[open]) { overflow: hidden; }
 
     /* Barra fija con la acción sobre lo seleccionado. */
     .barra-seleccion { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; display: block; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); }

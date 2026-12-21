@@ -137,7 +137,8 @@
             };
         },
         // En pantallas chicas el formulario queda oculto detrás de un botón "+ Nuevo".
-        // Al cerrar vuelve al punto de la lista donde estaba la persona.
+        // Al cerrar vuelve al punto de la lista donde estaba la persona. Sin texto no hay
+        // botón: quien no puede editar solo ve la lista.
         formularioMovil(seccion, texto, alAbrir = () => {}) {
             const boton = document.createElement('button');
             const movil = window.matchMedia('(max-width: 820px)');
@@ -145,6 +146,7 @@
             boton.type = 'button';
             boton.className = 'btn-nuevo';
             boton.textContent = texto;
+            boton.hidden = !texto;
             seccion.classList.add('formulario-movil');
             seccion.before(boton);
             const panel = {
@@ -157,7 +159,7 @@
                 cerrar() {
                     if (!seccion.classList.contains('abierto')) return;
                     seccion.classList.remove('abierto');
-                    boton.hidden = false;
+                    boton.hidden = !texto;
                     if (movil.matches) window.scrollTo(0, posicion);
                 }
             };
@@ -179,6 +181,7 @@
                         else if (i === principal) celda.classList.add('celda-principal');
                         else if (!titulo || titulo === 'Acciones') celda.classList.add('celda-acciones');
                         else celda.dataset.etiqueta = titulo;
+                        celda.classList.toggle('celda-ancha', 'ancho' in columnas[i].dataset);
                     });
                 }));
             };

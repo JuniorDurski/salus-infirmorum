@@ -158,8 +158,8 @@ include 'menu.php';
         <div class="payment-layout<?= $puedeEditar ? '' : ' solo-historial' ?>">
             <section class="payment-section">
                 <header><h3>Pagos registrados</h3><small id="resumenHistorialPagos"></small></header>
-                <div class="table-wrap"><table class="data-table payment-history">
-                    <thead><tr><th>Fecha</th><th>Método</th><th>Importe</th><th>Saldo</th><th>Detalle</th><?php if ($puedeEditar): ?><th></th><?php endif; ?></tr></thead>
+                <div class="table-wrap"><table class="data-table tabla-movil payment-history">
+                    <thead><tr><th>Fecha</th><th>Método</th><th>Importe</th><th>Saldo</th><th data-ancho>Detalle</th><?php if ($puedeEditar): ?><th></th><?php endif; ?></tr></thead>
                     <tbody id="tablaHistorialPagos"></tbody>
                 </table></div>
             </section>

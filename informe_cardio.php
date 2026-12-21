@@ -46,6 +46,12 @@ include 'menu.php';
 .cardio-viewer::backdrop { background: rgba(0, 0, 0, .8); }
 .cardio-viewer img { display: block; max-height: 90vh; max-width: 94vw; object-fit: contain; }
 .cardio-viewer-close { position: absolute; right: 10px; top: 10px; }
+/* En celulares las grillas de ergometría se deslizan de costado con las celdas legibles. */
+@media (max-width: 820px) {
+    .ergo-tabla { min-width: 980px; }
+    .ergo-seccion { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+    .cardio-editor { grid-template-columns: minmax(0, 1fr); }
+}
 </style>
 
 <div class="page-header">

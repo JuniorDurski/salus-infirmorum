@@ -34,8 +34,8 @@ include 'menu.php';
             <select id="tipoPermiso" aria-label="Filtrar tipo" style="width:auto"><option value="todos">Todos</option><option value="funcional">Funcionales</option><option value="menu">Menús</option></select>
         </div>
         <div class="notice"><strong>Estado global:</strong> si desactiva un permiso <span class="code">menu.*</span>, ese menú se oculta para todos, aunque un rol lo tenga asignado.</div>
-        <div class="table-wrap"><table class="tabla-seguridad">
-            <thead><tr><th>Código</th><th>Nombre</th><th>Descripción</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <div class="table-wrap"><table class="tabla-seguridad tabla-movil">
+            <thead><tr><th data-ancho>Código</th><th data-principal>Nombre</th><th data-ancho>Descripción</th><th>Estado</th><th>Acciones</th></tr></thead>
             <tbody id="tablaPermisos"></tbody>
         </table></div>
     </section>
@@ -44,6 +44,8 @@ include 'menu.php';
 <script>
 const puedeEditarPermisos=<?= $puedeEditar?'true':'false' ?>;
 let permisos=[];
+// Pantallas chicas: el formulario se abre con el botón o al editar.
+const formularioMovil = Salus.formularioMovil(panelPermiso, puedeEditarPermisos ? '+ Nuevo permiso' : '', () => codigo.focus());
 async function cargarPermisos(){
     try{permisos=await Salus.json('backend/permisosDAO.php?q=listar');renderPermisos();}
     catch(error){Salus.toast(error.message,'error');}
@@ -58,8 +60,8 @@ function renderPermisos(){
         <td><div class="table-actions">${puedeEditarPermisos?`<button class="btn-small btn-secondary" onclick="editarPermiso(${p.id_permiso})">Editar</button><button class="btn-small ${Number(p.activo)?'btn-danger':'btn-secondary'}" onclick="estadoPermiso(${p.id_permiso},${Number(p.activo)?0:1})">${Number(p.activo)?'Desactivar':'Activar'}</button>`:''}</div></td>
     </tr>`).join(''):'<tr><td colspan="5" class="empty-state">No se encontraron permisos.</td></tr>';
 }
-function editarPermiso(id){const p=permisos.find(x=>Number(x.id_permiso)===Number(id));if(!p)return;id_permiso.value=p.id_permiso;codigo.value=p.codigo;codigo.readOnly=true;nombre.value=p.nombre;descripcion.value=p.descripcion||'';panelPermiso.scrollIntoView({behavior:'smooth'});}
-function limpiarPermiso(){formPermiso.reset();id_permiso.value='';codigo.readOnly=false;mensaje.textContent='';}
+function editarPermiso(id){const p=permisos.find(x=>Number(x.id_permiso)===Number(id));if(!p)return;id_permiso.value=p.id_permiso;codigo.value=p.codigo;codigo.readOnly=true;nombre.value=p.nombre;descripcion.value=p.descripcion||'';formularioMovil.abrir();panelPermiso.scrollIntoView({behavior:'smooth'});}
+function limpiarPermiso(){formularioMovil.cerrar();formPermiso.reset();id_permiso.value='';codigo.readOnly=false;mensaje.textContent='';}
 formPermiso.addEventListener('submit',async event=>{event.preventDefault();try{await Salus.json('backend/permisosDAO.php?q=guardar',{method:'POST',body:new FormData(formPermiso)});Salus.toast('Permiso guardado.');limpiarPermiso();cargarPermisos();}catch(error){mensaje.textContent=error.message;}});
 async function estadoPermiso(id,activo){
     const permiso=permisos.find(p=>Number(p.id_permiso)===Number(id));

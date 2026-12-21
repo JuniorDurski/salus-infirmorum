@@ -57,6 +57,7 @@ include 'menu.php';
 @media (max-width: 900px) { .recibos-toolbar { grid-template-columns: 1fr; } }
 @media (max-width: 820px) {
     .recibos-filtros { grid-template-columns: 1fr; }
+    .recibos-cobro-fila { grid-template-columns: minmax(0, 1fr) !important; }
     .recibos-toolbar .acciones-impresion button { flex: 1 1 auto; }
     /* En la tarjeta el saldo va primero. */
     .recibos-tabla td:nth-child(6) { order: 1; }
@@ -179,8 +180,8 @@ include 'menu.php';
         <div class="payment-layout" id="historialLayout">
             <section class="payment-section">
                 <header><h3>Historial de pagos y recibos</h3><small id="historialCantidad"></small></header>
-                <div class="table-wrap"><table class="data-table recibos-historial">
-                    <thead><tr><th>Recibo</th><th>Fecha de pago</th><th>Forma de pago</th><th>Importe</th><th>Saldo después</th><th>Impresión</th><th></th></tr></thead>
+                <div class="table-wrap"><table class="data-table tabla-movil recibos-historial">
+                    <thead><tr><th>Recibo</th><th>Fecha de pago</th><th>Forma de pago</th><th>Importe</th><th>Saldo después</th><th data-ancho>Impresión</th><th></th></tr></thead>
                     <tbody id="historialTabla"></tbody>
                 </table></div>
             </section>
@@ -566,7 +567,9 @@ async function abrirHistorial(id, limpiarCobro = true) {
         recalcularCobro();
     }
     if (!modalHistorialRecibos.open) modalHistorialRecibos.showModal();
-    if (puedeCobrarRecibos && saldo > 0 && limpiarCobro) cobroFilas.querySelector('.cobro-monto')?.focus();
+    // En celulares el foco abriría el teclado y taparía el resumen.
+    const movil = window.matchMedia('(max-width: 820px)').matches;
+    if (puedeCobrarRecibos && saldo > 0 && limpiarCobro && !movil) cobroFilas.querySelector('.cobro-monto')?.focus();
 }
 
 function metodoLibre() {

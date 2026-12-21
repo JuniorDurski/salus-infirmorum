@@ -11,7 +11,7 @@ include 'menu.php';
 </div>
 
 <div class="grid-2">
-    <section class="card">
+    <section class="card" id="panelEscuela">
         <div class="card-header"><div><h2>Datos de la escuela</h2></div></div>
         <form id="frmDesignacion">
             <input type="hidden" name="id_escuela" id="id_escuela">
@@ -25,7 +25,7 @@ include 'menu.php';
 
     <section class="card">
         <div class="card-header"><div><h2>Escuelas activas</h2><p class="help-text" id="resumen">Cargando registros…</p></div></div>
-        <div class="table-wrap"><table class="data-table">
+        <div class="table-wrap"><table class="data-table tabla-movil">
             <thead><tr><th>Escuela</th><th>País</th><th>Acciones</th></tr></thead>
             <tbody id="tabla"><tr><td colspan="3" class="empty-state">Cargando…</td></tr></tbody>
         </table></div>
@@ -35,6 +35,8 @@ include 'menu.php';
 <script>
 const puedeEditarEscuelas = <?= $puedeEditar ? 'true' : 'false' ?>;
 let escuelas = [], paises = [];
+// Pantallas chicas: el formulario se abre con el botón o al editar.
+const formularioMovil = Salus.formularioMovil(panelEscuela, puedeEditarEscuelas ? '+ Nueva escuela' : '', () => nombre.focus());
 async function cargar() {
     try {
         escuelas = await Salus.json('backend/designacionesDAO.php?q=listar');
@@ -49,7 +51,8 @@ async function cargar() {
 function editar(id) {
     const d = escuelas.find(item => Number(item.id_escuela) === Number(id)); if (!d) return;
     id_escuela.value=d.id_escuela; nombre.value=d.nombre; id_pais.value=d.id_pais||'';
-    nombre.focus();
+    formularioMovil.abrir();
+    nombre.focus({preventScroll:window.matchMedia('(max-width: 820px)').matches});
 }
 async function eliminar(id) {
     if (!confirm('¿Desactivar esta escuela?')) return;
@@ -60,7 +63,7 @@ function aplicarPredeterminados() {
     const paraguay=paises.find(p=>p.codigo_iso2==='PY');
     id_pais.value=paraguay?.id_pais||'';
 }
-function limpiar() { frmDesignacion.reset(); id_escuela.value=''; aplicarPredeterminados(); mensaje.textContent=''; }
+function limpiar() { formularioMovil.cerrar(); frmDesignacion.reset(); id_escuela.value=''; aplicarPredeterminados(); mensaje.textContent=''; }
 frmDesignacion.addEventListener('submit', async event => {
     event.preventDefault();
     try { await Salus.json('backend/designacionesDAO.php?q=guardar', {method:'POST', body:new FormData(frmDesignacion)}); Salus.toast('Escuela guardada.'); limpiar(); cargar(); }

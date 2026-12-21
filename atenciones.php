@@ -59,7 +59,7 @@ include 'menu.php';
         <div><h2>Jornadas activas</h2><p class="help-text" id="resumenAsignaciones">Cargando…</p></div>
         <div class="header-actions"><input type="date" id="filtroFecha" aria-label="Filtrar por fecha"><button class="btn-secondary" type="button" onclick="filtroFecha.value='';cargarAsignaciones()">Ver todas</button></div>
     </div>
-    <div class="table-wrap"><table class="data-table">
+    <div class="table-wrap"><table class="data-table tabla-movil">
         <thead><tr><th>Fecha</th><th>Escuelas</th><th>Profesionales</th><th>Postulantes atendidos</th><th>Liquidación</th><th></th></tr></thead>
         <tbody id="tablaAsignaciones"></tbody>
     </table></div>
@@ -74,8 +74,8 @@ include 'menu.php';
         </div>
     </div>
     <div class="attention-toolbar" id="accionesJornada"></div>
-    <div class="table-wrap"><table class="data-table attention-table">
-        <thead><tr><th class="attention-order">N.º</th><th>Postulante</th><th>Escuela</th><th>Estudios</th><th>Observaciones</th><th>Liquidación</th><th>Estado</th></tr></thead>
+    <div class="table-wrap"><table class="data-table tabla-movil attention-table">
+        <thead><tr><th class="attention-order">N.º</th><th data-principal>Postulante</th><th>Escuela</th><th data-ancho>Estudios</th><th data-ancho>Observaciones</th><th>Liquidación</th><th>Estado</th></tr></thead>
         <tbody id="tablaPostulantes"></tbody>
         <tfoot id="pieLiquidacion"></tfoot>
     </table></div>
@@ -86,7 +86,7 @@ include 'menu.php';
     <div class="card-header">
         <div><span class="eyebrow">Historial recuperable</span><h2>Asignaciones desactivadas</h2><p class="help-text" id="resumenAsignacionesDesactivadas">Cargando…</p></div>
     </div>
-    <div class="table-wrap"><table class="data-table">
+    <div class="table-wrap"><table class="data-table tabla-movil">
         <thead><tr><th>Fecha</th><th>Escuelas</th><th>Profesionales</th><th>Postulantes atendidos</th><th>Liquidación</th><th></th></tr></thead>
         <tbody id="tablaAsignacionesDesactivadas"></tbody>
     </table></div>
