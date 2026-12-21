@@ -29,7 +29,7 @@ include 'consultorio_scripts.php';
         </div>
     </div>
     <div class="table-wrap"><table class="data-table tabla-movil">
-        <thead><tr><th data-principal>Paciente</th><th>Documento</th><th>Edad</th><th>Celular</th><th>Última consulta</th><th>Próximo agendamiento</th><th>Acciones</th></tr></thead>
+        <thead><tr><th data-principal>Paciente</th><th>Documento</th><th>Edad / sexo</th><th>Celular</th><th>Última consulta</th><th>Próximo agendamiento</th><th>Acciones</th></tr></thead>
         <tbody id="tabla"><tr><td colspan="7" class="empty-state">Cargando…</td></tr></tbody>
     </table></div>
     <nav class="paginacion" id="paginacion" aria-label="Páginas" hidden>
@@ -72,7 +72,7 @@ function filaPaciente(p) {
     const [dia, hora] = String(p.proximo_agendamiento || '').split(' ');
     return `<tr>
         <td><strong>${escapar(p.nombre)}</strong>${Number(p.activo) ? '' : ' <span class="badge badge-danger">Desactivado</span>'}</td>
-        <td class="sin-corte">${escapar(Salus.cedula(p.documento))}</td><td class="sin-corte">${escapar(p.edad)}</td><td>${escapar(p.telefono || '—')}</td>
+        <td class="sin-corte">${escapar(Salus.cedula(p.documento))}</td><td class="sin-corte">${escapar(p.edad)}<br><small>${Consultorio.sexo(p)}</small></td><td>${escapar(p.telefono || '—')}</td>
         <td>${p.ultima_consulta ? Consultorio.fecha(p.ultima_consulta) : '—'}</td>
         <td>${dia ? `${Consultorio.fecha(dia)} ${escapar(hora.slice(0, 5))}` : '—'}</td>
         <td><div class="table-actions"><button type="button" class="btn-small btn-secondary" aria-haspopup="menu" data-id="${Number(p.id_paciente)}">Acciones ▾</button></div></td></tr>`;

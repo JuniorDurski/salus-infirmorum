@@ -126,11 +126,12 @@ function guardarPaciente(mysqli $conexion): void
     }
 
     $anterior = $id > 0 ? datosAuditoriaPaciente($conexion, $id) : null;
+    // La foto se administra desde Pacientes: aquí se conserva la que tenga.
+    if ($anterior !== null) $urlFoto = $anterior['url_foto'];
     if ($reingreso ?? false) {
         // Lo que no se cargó en este formulario no borra lo que el paciente ya tenía.
         $telefono ??= $anterior['telefono'];
         $grupo ??= $anterior['grupo_sanguineo'];
-        $urlFoto ??= $anterior['url_foto'];
     }
     if ($id > 0) {
         $sql = 'UPDATE pacientes

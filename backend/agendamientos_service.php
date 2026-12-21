@@ -8,6 +8,7 @@
  */
 
 require_once __DIR__ . '/consultorio_comun.php';
+require_once __DIR__ . '/pacientes_service.php';
 
 const DURACION_AGENDAMIENTO = 15;
 

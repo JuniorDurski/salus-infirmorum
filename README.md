@@ -61,7 +61,7 @@ Las migraciones `V59` a `V61` agregan el menú **CONSULTORIO**, con **PACIENTES*
 este menú), **AGENDAMIENTO** y **CONSULTORIO**, y en REFERENCIALES las especialidades, los
 estados de agendamiento y las plantillas de certificados.
 
-1. **Pacientes:** datos, historial médico, registro de entrada y de agendamiento.
+1. **Pacientes:** datos, foto (opcional), historial médico, registro de entrada y de agendamiento.
 2. **Agendamiento:** calendario por mes, semana y día. Un paciente entra al consultorio cuando su
    agendamiento de hoy está Confirmado.
 3. **Consultorio:** cada profesional ve sus pacientes del día, los atiende de a uno y carga la

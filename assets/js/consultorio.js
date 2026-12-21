@@ -75,7 +75,7 @@
             enlazar(raiz = dialogo) {
                 raiz.querySelectorAll('[data-ref]').forEach(nodo => { refs[nodo.dataset.ref] = nodo; });
                 raiz.querySelectorAll('[data-campo]').forEach(caja => {
-                    const control = caja.querySelector('input, select, textarea');
+                    const control = caja.querySelector('[data-control]') || caja.querySelector('input, select, textarea');
                     control.id = `${prefijo}_${caja.dataset.campo}`;
                     caja.querySelector('label')?.setAttribute('for', control.id);
                     refs[caja.dataset.campo] = control;
@@ -240,37 +240,73 @@
         document.addEventListener('visibilitychange', () => { if (!document.hidden) { actividad = Date.now(); ejecutar(); } });
     }
 
+    /* ---------- Celular con prefijo del país ---------- */
+
+    const PREFIJO = '+595';
+    let paises = null;
+    const cargarPaises = async () => { paises ??= await pedir('backend/referencialesDAO.php?q=paises'); };
+    const campoTelefono = etiqueta => campo('telefono', etiqueta, `<div class="campo-telefono"><select aria-label="Prefijo del país"></select>
+        <input type="tel" data-control maxlength="20" placeholder="981 123 456"></div>`);
+    /** Muestra un número guardado (+595981123456) separado en prefijo y número. */
+    function ponerTelefono(entrada, valor) {
+        const lista = entrada.previousElementSibling, numero = String(valor || '');
+        // Paraguay va primero; al desplegar se ve el nombre de cada país.
+        if (!lista.options.length) {
+            lista.innerHTML = [...paises].sort((a, b) => (b.codigo_iso2 === 'PY') - (a.codigo_iso2 === 'PY'))
+                .map(p => `<option value="${escapar(p.prefijo_telefonico)}">${escapar(p.prefijo_telefonico)} ${escapar(p.nombre)}</option>`).join('');
+        }
+        const prefijo = numero.startsWith(PREFIJO) || !numero ? PREFIJO
+            : paises.map(p => p.prefijo_telefonico).filter(p => numero.startsWith(p)).sort((a, b) => b.length - a.length)[0];
+        lista.value = prefijo || PREFIJO;
+        entrada.value = prefijo ? numero.slice(prefijo.length) : numero;
+    }
+    /** "0981 123 456" con prefijo +595 es +595981123456. */
+    function leerTelefono(entrada) {
+        const prefijo = entrada.previousElementSibling.value, numero = entrada.value.replace(/[\s().-]/g, '');
+        if (!numero || numero.startsWith('+')) return numero;
+        return numero.startsWith(prefijo.slice(1)) && numero.length > 10 ? `+${numero}` : prefijo + numero.replace(/^0+/, '');
+    }
+
     /* ---------- Paciente ---------- */
 
+    const sexo = p => Number(p.es_femenino) ? 'Femenino' : 'Masculino';
+    const foto = p => p.foto ? `<img class="foto-paciente" src="${escapar(p.foto)}" alt="Foto del paciente">` : '';
     const GRUPOS = ['A', 'B', 'AB', 'O'].flatMap(g => [`${g} Rh Positivo`, `${g} Rh Negativo`]);
-    let ventanaPaciente = null, trabajoPaciente = null, paises = null;
+    let ventanaPaciente = null, trabajoPaciente = null, pacienteInicial = '';
 
     /**
      * Alta, edición o vista de un paciente. rapido: solo lo indispensable, para crearlo sin
-     * salir de otra ventana. alGuardar recibe el paciente guardado (o el ya existente elegido).
+     * salir de otra ventana, y con el celular obligatorio. alGuardar recibe el paciente guardado (o el ya existente elegido).
      */
     async function abrirPaciente({ id = 0, rapido = false, inicial = {}, alGuardar = () => {} } = {}) {
         ventanaPaciente ??= crearVentanaPaciente();
         const { refs } = ventanaPaciente;
-        trabajoPaciente = { id: Number(id), rapido, alGuardar };
+        const trabajo = trabajoPaciente = { id: Number(id), rapido, alGuardar, foto: null };
         ventanaPaciente.dialogo.querySelector('form').reset();
         ventanaPaciente.dialogo.querySelectorAll('[data-completo]').forEach(caja => { caja.hidden = rapido; });
         refs.antetitulo.textContent = id ? 'Editar paciente' : 'Nuevo paciente';
         refs.titulo.textContent = 'Datos del paciente';
         refs.usarExistente.hidden = true;
         refs.documento.value = inicial.documento || ''; refs.nombre.value = inicial.nombre || '';
+        refs.telefono.required = rapido;
+        refs.telefono.closest('.campo').querySelector('label').textContent = rapido ? 'Celular *' : 'Celular';
+        pintarFoto(null);
         try {
+            await cargarPaises();
+            ponerTelefono(refs.telefono, '');
             if (!rapido) {
-                paises ??= await pedir('backend/referencialesDAO.php?q=paises');
                 refs.id_pais.innerHTML = paises.map(p => `<option value="${Number(p.id_pais)}">${escapar(p.nombre)}</option>`).join('');
                 refs.id_pais.value = paises.find(p => p.codigo_iso2 === 'PY')?.id_pais ?? '';
             }
             if (id) await cargarPaciente(id);
         } catch (error) { Salus.toast(error.message, 'error'); return; }
-        const antes = leerPaciente();
-        ventanaPaciente.hayCambios = () => JSON.stringify(leerPaciente()) !== JSON.stringify(antes);
+        if (trabajo !== trabajoPaciente) return;
+        pacienteInicial = JSON.stringify(leerPaciente());
         ventanaPaciente.abrir();
-        if (!id) refs[refs.documento.value && !refs.nombre.value ? 'nombre' : 'documento'].focus();
+        if (id) return;
+        refs[refs.documento.value && !refs.nombre.value ? 'nombre' : 'documento'].focus();
+        // Si ya se escribió la cédula en el buscador, los datos se completan solos.
+        if (inicial.documento) await buscarCedula();
     }
     function crearVentanaPaciente() {
         const ventana = crearVentana({
@@ -280,28 +316,60 @@
                 ${campo('nombre', 'Nombre y apellido *', '<input maxlength="250" data-uppercase required>')}
                 ${campo('fecha_nacimiento', 'Fecha de nacimiento *', `<input type="date" max="${hoy}" min="1900-01-01" required>`)}
                 ${campo('es_femenino', 'Sexo *', '<select required><option value="">Seleccione</option><option value="0">Masculino</option><option value="1">Femenino</option></select>')}
-                ${campo('telefono', 'Celular', '<input type="tel" maxlength="20" placeholder="0981 123 456">')}
+                ${campoTelefono('Celular')}
                 <div data-completo>${campo('grupo_sanguineo', 'Grupo sanguíneo', `<select><option value="">Sin especificar</option>${GRUPOS.map(g => `<option>${g}</option>`).join('')}</select>`)}</div>
                 <div data-completo>${campo('direccion', 'Dirección', '<input maxlength="250">')}</div>
                 <div data-completo>${campo('id_pais', 'País', '<select></select>')}</div>
+                <div data-completo class="full">${campo('foto', 'Foto', '<div class="campo-foto"><img class="foto-paciente" data-ref="fotoVista" alt="Foto del paciente" hidden><input type="file" accept="image/jpeg,image/png,image/webp"><button type="button" class="btn-secondary btn-small" data-ref="quitarFoto" hidden>Quitar foto</button></div>', 'Opcional. JPG, PNG o WEBP.')}</div>
             </div>`,
             pie: `<button type="button" class="btn-secondary" data-ref="usarExistente" hidden>Usar el paciente existente</button>${botonCancelar}<button type="submit">Guardar paciente</button>`,
             alEnviar: guardarPaciente
         });
         ventana.refs.buscar.addEventListener('click', buscarCedula);
         ventana.refs.documento.addEventListener('keydown', evento => { if (evento.key === 'Enter') { evento.preventDefault(); buscarCedula(); } });
-        ventana.refs.telefono.addEventListener('change', evento => {
-            // "0981 123 456" se guarda como +595981123456.
-            const numero = evento.target.value.replace(/[\s().-]/g, '');
-            evento.target.value = /^0\d{8,9}$/.test(numero) ? `+595${numero.slice(1)}` : numero;
+        ventana.hayCambios = () => trabajoPaciente.foto !== null || JSON.stringify(leerPaciente()) !== pacienteInicial;
+        ventana.refs.foto.addEventListener('change', async evento => {
+            const archivo = evento.target.files[0], trabajo = trabajoPaciente;
+            if (!archivo) return;
+            ventana.avisar('');
+            try {
+                const reducida = await reducirFoto(archivo);
+                if (trabajo !== trabajoPaciente) return;
+                trabajo.foto = reducida;
+                pintarFoto(URL.createObjectURL(reducida));
+            } catch (error) { evento.target.value = ''; ventana.avisar(error.message); }
         });
+        ventana.refs.quitarFoto.addEventListener('click', () => { trabajoPaciente.foto = 'quitar'; ventana.refs.foto.value = ''; pintarFoto(null); });
         return ventana;
     }
+    function pintarFoto(direccion) {
+        const { fotoVista, quitarFoto } = ventanaPaciente.refs;
+        if (fotoVista.src.startsWith('blob:')) URL.revokeObjectURL(fotoVista.src);
+        if (direccion) fotoVista.src = direccion; else fotoVista.removeAttribute('src');
+        fotoVista.hidden = quitarFoto.hidden = !direccion;
+    }
+    /** Las fotos de celular pesan varios MB: se achican a 1000 px y pierden la ubicación que traen. */
+    async function reducirFoto(archivo) {
+        const imagen = await createImageBitmap(archivo).catch(() => { throw new Error('No se pudo leer la foto. Use JPG, PNG o WEBP.'); });
+        const escala = Math.min(1, 1000 / Math.max(imagen.width, imagen.height)), lienzo = document.createElement('canvas');
+        lienzo.width = Math.max(1, Math.round(imagen.width * escala)); lienzo.height = Math.max(1, Math.round(imagen.height * escala));
+        const pincel = lienzo.getContext('2d');
+        pincel.fillStyle = '#fff'; pincel.fillRect(0, 0, lienzo.width, lienzo.height);
+        pincel.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+        return new Promise((resolver, rechazar) => lienzo.toBlob(b => b ? resolver(b) : rechazar(new Error('No se pudo preparar la foto.')), 'image/jpeg', .85));
+    }
+    async function subirFoto(idPaciente, archivo) {
+        const envio = Salus.form({ tipo: 'paciente_foto', id_paciente: idPaciente });
+        envio.append('archivo', archivo, 'foto.jpg');
+        await Salus.json('backend/uploadDAO.php', { method: 'POST', body: envio });
+    }
     const camposPaciente = ['documento', 'nombre', 'fecha_nacimiento', 'es_femenino', 'telefono', 'grupo_sanguineo', 'direccion', 'id_pais'];
-    const leerPaciente = () => Object.fromEntries(camposPaciente.map(c => [c, ventanaPaciente.refs[c].value.trim()]));
+    const leerPaciente = () => Object.fromEntries(camposPaciente.map(c => [c, c === 'telefono' ? leerTelefono(ventanaPaciente.refs.telefono) : ventanaPaciente.refs[c].value.trim()]));
     async function cargarPaciente(id) {
         const { paciente } = await pedir(`backend/pacientesDAO.php?q=obtener&id=${Number(id)}`);
         camposPaciente.forEach(c => { if (c !== 'id_pais' || paciente[c]) ventanaPaciente.refs[c].value = paciente[c] ?? ''; });
+        ponerTelefono(ventanaPaciente.refs.telefono, paciente.telefono);
+        pintarFoto(paciente.foto);
         trabajoPaciente.id = Number(paciente.id_paciente);
         ventanaPaciente.refs.antetitulo.textContent = 'Editar paciente';
         ventanaPaciente.refs.titulo.textContent = paciente.nombre;
@@ -311,13 +379,15 @@
         if (trabajoPaciente.rapido) datos.id_pais = ''; // Vacío es Paraguay.
         refs.usarExistente.hidden = true;
         let respuesta;
-        try { respuesta = await pedir('backend/pacientesDAO.php?q=guardar', { id_paciente: trabajoPaciente.id, ...datos }); }
+        try { respuesta = await pedir('backend/pacientesDAO.php?q=guardar', { id_paciente: trabajoPaciente.id, ...datos, quitar_foto: trabajoPaciente.foto === 'quitar' ? 1 : 0 }); }
         catch (error) {
             const existente = error.datos?.codigo === 'DOCUMENTO_DUPLICADO' && error.datos.activo && error.datos.id_paciente;
             if (existente && !trabajoPaciente.id) ofrecerExistente(existente);
             throw error;
         }
-        Salus.toast('Paciente guardado.');
+        let falla = '';
+        if (trabajoPaciente.foto instanceof Blob) await subirFoto(respuesta.paciente.id_paciente, trabajoPaciente.foto).catch(error => { falla = error.message; });
+        if (falla) Salus.toast(`El paciente se guardó, pero la foto no: ${falla}`, 'warn'); else Salus.toast('Paciente guardado.');
         ventanaPaciente.cerrar();
         trabajoPaciente.alGuardar(respuesta.paciente);
     }
@@ -326,22 +396,36 @@
         usarExistente.textContent = trabajoPaciente.rapido ? 'Usar el paciente existente' : 'Abrir el paciente existente';
         usarExistente.hidden = false;
         usarExistente.onclick = () => ventanaPaciente.ocupar(async () => {
-            if (!trabajoPaciente.rapido) { await cargarPaciente(id); usarExistente.hidden = true; return; }
+            if (!trabajoPaciente.rapido) { await editarExistente(id); usarExistente.hidden = true; return; }
             const { paciente } = await pedir(`backend/pacientesDAO.php?q=obtener&id=${Number(id)}`);
             ventanaPaciente.cerrar();
             trabajoPaciente.alGuardar(paciente);
         });
     }
-    /** Completa los datos desde el padrón. Si la persona ya es paciente, ofrece usarla. */
+    async function editarExistente(id) {
+        await cargarPaciente(id);
+        pacienteInicial = JSON.stringify(leerPaciente());
+    }
+    /**
+     * Completa los datos desde el padrón. Si la persona ya es paciente, en Pacientes carga
+     * sus datos para editarlos y en el alta rápida ofrece usarla.
+     */
     async function buscarCedula() {
-        const { refs } = ventanaPaciente, cedula = refs.documento.value.trim();
+        const trabajo = trabajoPaciente, { refs } = ventanaPaciente, cedula = refs.documento.value.trim();
         if (!cedula) { ventanaPaciente.avisar('Ingrese un número de cédula.'); return; }
         refs.buscar.disabled = true; ventanaPaciente.avisar(''); refs.usarExistente.hidden = true;
         try {
             const r = await pedir(`backend/cedulasDAO.php?q=buscar&cedula=${encodeURIComponent(cedula)}`);
+            // Mientras se buscaba, se cerró la ventana o se cambió la cédula.
+            if (trabajo !== trabajoPaciente || refs.documento.value.trim() !== cedula) return;
             if (!r.encontrado) { ventanaPaciente.avisar('No se encontró la cédula. Cargue los datos a mano.'); return; }
             if (r.fuente === 'sistema') {
                 if (r.id_paciente === trabajoPaciente.id) return;
+                if (r.activo && !trabajoPaciente.id && !trabajoPaciente.rapido) {
+                    await editarExistente(r.id_paciente);
+                    ventanaPaciente.avisar('Ya está registrado: se cargaron sus datos para editarlos.');
+                    return;
+                }
                 ventanaPaciente.avisar(r.activo ? `${r.nombre} ya está registrado como paciente.` : `${r.nombre} está registrado, pero desactivado. Actívelo desde Pacientes.`);
                 if (r.activo && !trabajoPaciente.id) ofrecerExistente(r.id_paciente);
                 return;
@@ -352,13 +436,15 @@
             const faltan = [!r.nombre && 'nombre', !r.fecha_nacimiento && 'fecha de nacimiento', !r.sexo && 'sexo'].filter(Boolean);
             if (faltan.length) ventanaPaciente.avisar(`El padrón no tiene: ${faltan.join(', ')}.`);
             else if (r.origen && r.origen !== 'principal') ventanaPaciente.avisar('Los datos figuran como familiar de otra persona: revíselos.');
+            // Lleva a lo primero que falte completar.
+            ['nombre', 'fecha_nacimiento', 'es_femenino', 'telefono'].map(c => refs[c]).find(c => !c.value)?.focus();
         } catch (error) { ventanaPaciente.avisar(error.message); }
         finally { refs.buscar.disabled = false; }
     }
 
     const FICHA_PACIENTE = [
         ['Documento', p => Salus.cedula(p.documento)], ['Edad', p => p.edad], ['Fecha de nacimiento', p => fecha(p.fecha_nacimiento)],
-        ['Sexo', p => Number(p.es_femenino) ? 'Femenino' : 'Masculino'], ['Celular', p => p.telefono], ['Dirección', p => p.direccion],
+        ['Sexo', sexo], ['Celular', p => p.telefono], ['Dirección', p => p.direccion],
         ['Grupo sanguíneo', p => p.grupo_sanguineo], ['País', p => p.pais],
         ['Creado', p => [p.creado_en, p.creado_por].filter(Boolean).join(' · ')],
         ['Última modificación', p => p.actualizado_por ? `${p.actualizado_en} · ${p.actualizado_por}` : '']
@@ -370,7 +456,7 @@
         const { paciente } = await pedir(`backend/pacientesDAO.php?q=obtener&id=${Number(id)}`);
         const ventana = crearVentana({
             antetitulo: 'Paciente', titulo: escapar(paciente.nombre),
-            cuerpo: listaDatos(FICHA_PACIENTE.map(([etiqueta, valor]) => [etiqueta, valor(paciente)])),
+            cuerpo: (paciente.foto ? `<div class="con-foto">${foto(paciente)}</div>` : '') + listaDatos(FICHA_PACIENTE.map(([etiqueta, valor]) => [etiqueta, valor(paciente)])),
             pie: `${alEditar && permisos['pacientes.editar'] ? '<button type="button" class="btn-secondary" data-ref="editar">Editar</button>' : ''}<button type="button" data-cerrar>Cerrar</button>`
         });
         ventana.refs.editar?.addEventListener('click', () => { ventana.cerrar(); alEditar(); });
@@ -393,7 +479,7 @@
             valor = paciente;
             caja.querySelector('.campo').hidden = Boolean(paciente); opciones.hidden = true; elegido.hidden = !paciente;
             if (paciente) {
-                elegido.innerHTML = `<div><strong>${escapar(paciente.nombre)}</strong><small>${escapar([Salus.cedula(paciente.documento), paciente.edad].filter(Boolean).join(' · '))}</small></div>
+                elegido.innerHTML = `<div><strong>${escapar(paciente.nombre)}</strong><small>${escapar([paciente.edad, sexo(paciente)].filter(Boolean).join(' · '))}</small></div>
                     ${fijo ? '' : '<button type="button" class="btn-secondary btn-small">Cambiar</button>'}`;
                 elegido.querySelector('button')?.addEventListener('click', () => { elegir(null); buscador.focus(); });
             } else { buscador.value = ''; }
@@ -409,7 +495,7 @@
             opciones.replaceChildren(...pacientes.map(p => {
                 const boton = document.createElement('button');
                 boton.type = 'button'; boton.className = 'opcion-paciente'; boton.setAttribute('role', 'option');
-                boton.innerHTML = `<strong>${escapar(p.nombre)}</strong><small>${escapar(Salus.cedula(p.documento))} · ${escapar(p.edad)}</small>`;
+                boton.innerHTML = `<strong>${escapar(p.nombre)}</strong><small>${escapar(Salus.cedula(p.documento))} · ${escapar(p.edad)} · ${sexo(p)}</small>`;
                 boton.addEventListener('click', () => elegir(p));
                 return boton;
             }));
@@ -558,7 +644,7 @@
     }
 
     window.Consultorio = {
-        hoy, permisos, escapar, esMovil, pedir, uuid, fecha, fechaLarga, estado, catalogos, opcionesProfesionales, crearVentana, campo, botonCancelar,
+        hoy, permisos, sexo, foto, escapar, esMovil, pedir, uuid, fecha, fechaLarga, estado, catalogos, opcionesProfesionales, crearVentana, campo, botonCancelar,
         listaDatos, pedirTexto, confirmar, menu, imprimir, refrescar, abrirPaciente, verPaciente, abrirAgendamiento, abrirEntrada
     };
 })();

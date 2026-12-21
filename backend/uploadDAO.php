@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/seguridad.php';
+require_once __DIR__ . '/pacientes_service.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     responderJson(['status' => 'error', 'mensaje' => 'Método no permitido.'], 405);
@@ -50,6 +51,7 @@ if (in_array($tipo, ['firma', 'firma_sello', 'sello'], true)) {
     if ($id <= 0) {
         responderJson(['status' => 'error', 'mensaje' => 'Paciente no válido.'], 400);
     }
+    $pacienteAnterior = datosAuditoriaPaciente($conexion, $id);
     $carpetaRelativa = 'uploads/pacientes/' . $id;
     $columna = 'url_foto';
     $tabla = 'pacientes';
@@ -89,6 +91,7 @@ try {
         @unlink($rutaAbsoluta);
         responderJson(['status' => 'error', 'mensaje' => 'Paciente no encontrado.'], 404);
     }
+    if ($tabla === 'pacientes') auditarPaciente($conexion, $id, $pacienteAnterior);
 } catch (Throwable $e) {
     @unlink($rutaAbsoluta);
     throw $e;

@@ -95,9 +95,12 @@ function portadaHistorialHtml(array $historial, array $consultas): string
     }
     $paciente = $historial['paciente'];
     $encabezado = str_replace('text-align:left;', 'font-weight:bold; text-align:left;', $celda);
+    $foto = archivoFotoPaciente($paciente['url_foto']);
     return '<p class="doc-fecha">Impreso el <strong>' . date('d/m/Y') . '</strong></p><div class="doc-titulo">HISTORIAL MÉDICO</div>'
+        . ($foto === null ? '' : '<div style="float:right; width:28mm; text-align:right;"><img src="' . docEscapar($foto) . '" style="max-width:26mm; max-height:30mm;"></div>')
         . '<p style="margin:0 0 1mm; font-size:13pt;"><strong>' . docEscapar($paciente['nombre']) . '</strong></p>'
         . '<p style="margin:0 0 5mm;">C.I. N° ' . docEscapar($paciente['documento']) . ' · Fecha de nacimiento: ' . fechaPantalla($paciente['fecha_nacimiento']) . ' · Edad: ' . $paciente['edad'] . '</p>'
+        . ($foto === null ? '' : '<div style="clear:both;"></div>')
         . '<table style="border-collapse:collapse; ' . FUENTE_DOCUMENTO . ' width:100%;"><thead><tr><th width="16%" style="' . $encabezado . '">Fecha</th><th width="36%" style="' . $encabezado . '">Profesional</th><th width="48%" style="' . $encabezado . '">Documentos</th></tr></thead><tbody>'
         . $filas . '</tbody></table>'
         . ($historial['parcial'] ? '<p style="font-size:9.5pt; margin-top:4mm;">Incluye solamente las consultas del profesional que lo imprime.</p>' : '');

@@ -10,6 +10,9 @@ require_once __DIR__ . '/seguridad.php';
 require_once __DIR__ . '/consultorio_comun.php';
 require_once __DIR__ . '/pacientes_service.php';
 
+/** Del más reciente al más antiguo, en la lista, el buscador y la exportación. */
+const ORDEN_PACIENTES = 'p.creado_en DESC, p.id_paciente DESC';
+
 responderAccion(static function () use ($conexion): array {
     $q = $_GET['q'] ?? '';
     $esLectura = in_array($q, ['listar', 'ids', 'obtener', 'buscar'], true);
@@ -20,7 +23,7 @@ responderAccion(static function () use ($conexion): array {
         'listar' => listarPacientesConsultorio($conexion),
         // Todos los que cumplen los filtros, para exportar sin depender de la página.
         'ids' => ['status' => 'ok', 'ids' => array_map('intval', array_column(
-            consultarFilas($conexion, 'SELECT p.id_paciente FROM pacientes p WHERE ' . filtroPacientes()[0] . ' ORDER BY p.nombre', filtroPacientes()[1]),
+            consultarFilas($conexion, 'SELECT p.id_paciente FROM pacientes p WHERE ' . filtroPacientes()[0] . ' ORDER BY ' . ORDEN_PACIENTES, filtroPacientes()[1]),
             'id_paciente'
         ))],
         'obtener' => ['status' => 'ok', 'paciente' => obtenerPacienteConsultorio($conexion, (int) ($_GET['id'] ?? 0))],
@@ -73,17 +76,7 @@ function listarPacientesConsultorio(mysqli $db): array
 
     $filas = consultarFilas(
         $db,
-        "SELECT p.id_paciente, p.nombre, p.documento, p.fecha_nacimiento, p.es_femenino, p.telefono,
-                p.grupo_sanguineo, p.activo,
-                (SELECT MAX(co.iniciada_en) FROM consultas co WHERE co.id_paciente = p.id_paciente) AS ultima_consulta,
-                (SELECT MIN(CONCAT(a.fecha, ' ', a.hora))
-                   FROM agendamientos a INNER JOIN agendamiento_estados ae ON ae.id_estado = a.id_estado
-                  WHERE a.id_paciente = p.id_paciente AND ae.codigo IN ('PENDIENTE', 'CONFIRMADO')
-                    AND a.fecha >= ?) AS proximo_agendamiento
-         FROM pacientes p
-         WHERE {$condicion}
-         ORDER BY p.id_paciente DESC
-         LIMIT {$porPagina} OFFSET {$desde}",
+        sqlListaPacientes() . " WHERE {$condicion} ORDER BY " . ORDEN_PACIENTES . " LIMIT {$porPagina} OFFSET {$desde}",
         [date('Y-m-d'), ...$parametros]
     );
     foreach ($filas as &$fila) $fila['edad'] = edadEnTexto($fila['fecha_nacimiento']);
@@ -97,7 +90,7 @@ function obtenerPacienteConsultorio(mysqli $db, int $id): array
     $paciente = consultarFila(
         $db,
         "SELECT p.id_paciente, p.nombre, p.documento, p.fecha_nacimiento, p.es_femenino, p.grupo_sanguineo,
-                p.id_pais, p.telefono, p.direccion, p.activo, pa.nombre AS pais,
+                p.id_pais, p.telefono, p.direccion, p.url_foto, p.activo, pa.nombre AS pais,
                 DATE_FORMAT(p.creado_en, '%d/%m/%Y %H:%i') AS creado_en, cr.nombre AS creado_por,
                 DATE_FORMAT(p.actualizado_en, '%d/%m/%Y %H:%i') AS actualizado_en, ac.nombre AS actualizado_por
          FROM pacientes p
@@ -108,6 +101,8 @@ function obtenerPacienteConsultorio(mysqli $db, int $id): array
         [$id]
     ) ?? throw new ErrorConsultorio('El paciente no existe.', 404);
     $paciente['edad'] = edadEnTexto($paciente['fecha_nacimiento']);
+    $paciente['foto'] = direccionFotoPaciente($id, $paciente['url_foto']);
+    unset($paciente['url_foto']);
     return $paciente;
 }
 
@@ -119,8 +114,8 @@ function buscarPacientesConsultorio(mysqli $db): array
     [$condicion, $parametros] = filtroPacientes();
     $filas = consultarFilas(
         $db,
-        "SELECT p.id_paciente, p.nombre, p.documento, p.fecha_nacimiento, p.telefono
-         FROM pacientes p WHERE {$condicion} ORDER BY p.nombre LIMIT 15",
+        "SELECT p.id_paciente, p.nombre, p.documento, p.fecha_nacimiento, p.es_femenino, p.telefono
+         FROM pacientes p WHERE {$condicion} ORDER BY " . ORDEN_PACIENTES . ' LIMIT 15',
         $parametros
     );
     foreach ($filas as &$fila) $fila['edad'] = edadEnTexto($fila['fecha_nacimiento']);
@@ -130,12 +125,16 @@ function buscarPacientesConsultorio(mysqli $db): array
 function guardarPacienteConsultorio(mysqli $db, array $identidad): array
 {
     $id = (int) ($_POST['id_paciente'] ?? 0);
+    // Un teléfono cargado antes con otro formato no impide corregir los demás datos.
+    $telefono = trim((string) ($_POST['telefono'] ?? ''));
+    if ($telefono !== '' && $telefono !== (datosAuditoriaPaciente($db, $id)['telefono'] ?? '')) $_POST['telefono'] = exigirCelular($telefono);
     try {
         $datos = normalizarDatosPaciente($db, $_POST);
     } catch (InvalidArgumentException $e) {
         throw new ErrorConsultorio($e->getMessage());
     }
-    unset($datos['url_foto']); // Esta pantalla no maneja la foto.
+    unset($datos['url_foto']); // La foto se sube aparte (uploadDAO.php); acá solo se quita.
+    if ($id > 0 && ($_POST['quitar_foto'] ?? '') === '1') $datos['url_foto'] = null;
     foreach (['nombre' => 250, 'documento' => 30, 'grupo_sanguineo' => 30] as $campo => $maximo) {
         textoLimitado($datos[$campo] ?? '', $maximo, ucfirst(str_replace('_', ' ', $campo)));
     }

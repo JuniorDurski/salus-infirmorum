@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/auditoria_service.php';
+require_once __DIR__ . '/consultorio_comun.php';
 
 const CAMPOS_AUDITADOS_PACIENTE = [
     'nombre', 'documento', 'fecha_nacimiento', 'es_femenino', 'grupo_sanguineo',
@@ -55,6 +56,46 @@ function normalizarDatosPaciente(mysqli $db, array $entrada): array
         'telefono' => $telefono,
         'url_foto' => $urlFoto,
     ];
+}
+
+/** Datos de la lista de pacientes. El primer parámetro de la consulta es la fecha de hoy. */
+function sqlListaPacientes(): string
+{
+    return "SELECT p.id_paciente, p.nombre, p.documento, p.fecha_nacimiento, p.es_femenino, p.telefono,
+                   p.grupo_sanguineo, p.activo,
+                   (SELECT MAX(co.iniciada_en) FROM consultas co WHERE co.id_paciente = p.id_paciente) AS ultima_consulta,
+                   (SELECT MIN(CONCAT(a.fecha, ' ', a.hora))
+                      FROM agendamientos a INNER JOIN agendamiento_estados ae ON ae.id_estado = a.id_estado
+                     WHERE a.id_paciente = p.id_paciente AND ae.codigo IN ('PENDIENTE', 'CONFIRMADO')
+                       AND a.fecha >= ?) AS proximo_agendamiento
+            FROM pacientes p";
+}
+
+/** Celular con prefijo internacional. Los de Paraguay deben ser +595 9XX XXX XXX. */
+function exigirCelular($valor): string
+{
+    $celular = preg_replace('/[\s().-]/', '', is_scalar($valor) ? (string) $valor : '');
+    if ($celular === '') throw new ErrorConsultorio('Indique el celular del paciente.', 422, ['campo' => 'telefono']);
+    $formato = str_starts_with($celular, '+595') ? '/^\+5959\d{8}$/' : '/^\+[1-9]\d{7,14}$/';
+    if (!preg_match($formato, $celular)) {
+        throw new ErrorConsultorio('El celular no es válido. Ejemplo: +595 981 123 456.', 422, ['campo' => 'telefono']);
+    }
+    return $celular;
+}
+
+/** Archivo de la foto dentro de uploads/pacientes, o null si no tiene o ya no existe. */
+function archivoFotoPaciente(?string $url): ?string
+{
+    if (!preg_match('#uploads/pacientes/[0-9]+/[a-f0-9]{32}\.(jpg|png|webp)$#', (string) $url, $ruta)) return null;
+    $archivo = dirname(__DIR__) . '/' . $ruta[0];
+    return is_file($archivo) ? $archivo : null;
+}
+
+/** Dirección para mostrar la foto: la entrega un archivo PHP que exige sesión. */
+function direccionFotoPaciente(int $id, ?string $url): ?string
+{
+    $archivo = archivoFotoPaciente($url);
+    return $archivo === null ? null : "backend/pacienteFoto.php?id={$id}&v=" . substr(basename($archivo), 0, 8);
 }
 
 /** Copia de los datos auditados de un paciente, o null si no existe. */

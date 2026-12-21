@@ -52,6 +52,8 @@ la reemplace desde `cambiar_clave.php`.
 Las firmas, sellos y fotos no se reciben como URLs escritas manualmente. El
 endpoint de carga valida JPG, PNG o WEBP (máximo 5 MB), guarda el archivo bajo
 `uploads/` con un nombre aleatorio y persiste su ruta relativa en la base.
+Las fotos de pacientes no se abren por su ruta (`uploads/.htaccess` la bloquea):
+las entrega `backend/pacienteFoto.php`, que exige sesión.
 
 ## Menús y permisos
 

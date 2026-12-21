@@ -565,13 +565,14 @@ function finalizarConsulta(mysqli $db, array $identidad, int $idConsulta): void
 /** Consultas del paciente, de la más reciente a la más antigua, con sus documentos. */
 function historialMedico(mysqli $db, array $identidad, int $idPaciente): array
 {
-    $paciente = consultarFila($db, 'SELECT id_paciente, nombre, documento, fecha_nacimiento FROM pacientes WHERE id_paciente = ?', [$idPaciente])
+    $paciente = consultarFila($db, 'SELECT id_paciente, nombre, documento, fecha_nacimiento, url_foto FROM pacientes WHERE id_paciente = ?', [$idPaciente])
         ?? throw new ErrorConsultorio('El paciente no existe.', 404);
     $paciente['edad'] = edadEnTexto($paciente['fecha_nacimiento']);
     $todas = consultarFilas($db, sqlConsultas() . ' WHERE c.id_paciente = ? ORDER BY c.iniciada_en DESC, c.id_consulta DESC', [$idPaciente]);
     $visibles = array_values(array_filter($todas, static fn(array $c): bool => puedeVerConsultasDe($identidad, (int) $c['id_profesional'])));
     $documentos = documentosDeConsultas($db, array_map('intval', array_column($visibles, 'id_consulta')));
 
+    $paciente['foto'] = direccionFotoPaciente($idPaciente, $paciente['url_foto']);
     return [
         'paciente' => $paciente,
         // Sin el permiso especial solo se ven las propias: se avisa que el historial es parcial.

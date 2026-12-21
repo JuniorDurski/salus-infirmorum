@@ -6,7 +6,8 @@
  * POST backend/pacientesExportar.php
  *   formato = xls | pdf
  *   entidad = pacientes | postulantes
- *   ids     = "12,11,10"  (ids separados por coma; se ordenan por número de orden)
+ *   ids     = "12,11,10"  (separados por coma; los postulantes se ordenan por número de orden
+ *             y los pacientes salen en el orden recibido, el de la pantalla)
  *   filtro  = texto que describe los filtros aplicados (se imprime en el PDF)
  *   csrf_token
  *
@@ -20,6 +21,7 @@ require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/seguridad.php';
 require_once __DIR__ . '/codigos_pacientes.php';
 require_once __DIR__ . '/exportar_xlsx.php';
+require_once __DIR__ . '/pacientes_service.php';
 
 requerirAutenticacion($conexion, 'pacientes.ver');
 validarCsrf();
@@ -34,7 +36,7 @@ $entidad = strtolower((string) ($_POST['entidad'] ?? 'pacientes'));
 $esPostulantes = $entidad === 'postulantes';
 $entidad = $esPostulantes ? 'postulantes' : 'pacientes';
 $reporte = strtolower((string) ($_POST['reporte'] ?? 'lista'));
-if (!$esPostulantes || !in_array($reporte, ['lista', 'comision', 'clinica'], true)) {
+if (!in_array($reporte, ['lista', 'comision', 'clinica'], true)) {
     $reporte = 'lista';
 }
 
@@ -50,8 +52,12 @@ if ($ids === []) {
 
 $filtro = trim((string) ($_POST['filtro'] ?? ''));
 
+if (!$esPostulantes) {
+    exportarPacientes($conexion, $ids, $formato, $filtro);
+}
+
 /* ===========================
-   DATOS
+   DATOS DE POSTULANTES
 =========================== */
 $placeholders = implode(',', array_fill(0, count($ids), '?'));
 $sql = 'SELECT p.id_paciente,
@@ -104,7 +110,7 @@ usort($pacientes, static fn(array $a, array $b): int =>
 $hayCodigo = array_filter(array_column($pacientes, 'codigo_manual')) !== [];
 
 // La columna Saldo solo aparece en postulantes si alguno tiene saldo pendiente.
-$haySaldo = $esPostulantes && array_filter(
+$haySaldo = array_filter(
     $pacientes,
     static fn(array $p): bool => (float) ($p['saldo'] ?? 0) > 0
 ) !== [];
@@ -162,7 +168,7 @@ foreach ($columnasConTotal as $columna) {
 }
 $reloj = $conexion->query("SELECT DATE_FORMAT(NOW(), '%Y-%m-%d_%H-%i') AS archivo, DATE_FORMAT(NOW(), '%d/%m/%Y %H:%i') AS generado")->fetch_assoc();
 $base = $entidad . '-' . $reporte . '-' . $reloj['archivo'];
-$tituloReporte = $esPostulantes ? $titulosReporte[$reporte] : 'Lista de pacientes';
+$tituloReporte = $titulosReporte[$reporte];
 
 // Convenio: el elegido en pantalla o, si toda la lista es de un mismo convenio, ese.
 $convenioDatos = null;
@@ -193,37 +199,62 @@ $fechaFiltro = preg_match('#^\d{2}/\d{2}/\d{4}$#', $fechaFiltro) ? $fechaFiltro 
 if ($formato === 'xls') {
     // El Excel ya muestra la escuela en la lista: en la cabecera van convenio y fecha de registro.
     // Convenio como "ARREADOR - INSTITUCIÓN - ESCUELA" (sin institución si no tiene).
-    $datosExcel = [];
-    if ($esPostulantes) {
-        $datosExcel['Convenio'] = $textoConvenio($convenioDatos === null ? []
-            : [$convenioDatos['arreador'], $convenioDatos['institucion'], $convenioDatos['escuela']]);
-        $datosExcel['Fecha de registro'] = $fechaFiltro;
-    }
+    $datosExcel = [
+        'Convenio' => $textoConvenio($convenioDatos === null ? []
+            : [$convenioDatos['arreador'], $convenioDatos['institucion'], $convenioDatos['escuela']]),
+        'Fecha de registro' => $fechaFiltro,
+    ];
     exportarExcel($filas, $base, $tituloReporte, $totalesReporte, $reloj['generado'], $datosExcel, $filtro);
 } else {
     // Cabecera del PDF de postulantes en dos columnas:
     //   Escuela            | Fecha de registro
     //   Arreador - Instit. | Generado
-    $datosCabecera = [];
-    if ($esPostulantes) {
-        $datosCabecera = [
-            [
-                'Escuela' => $escuelasReporte === [] ? 'Sin escuela' : implode(', ', array_keys($escuelasReporte)),
-                'Convenio' => $textoConvenio($convenioDatos === null ? []
-                    : [$convenioDatos['arreador'], $convenioDatos['institucion']]),
-            ],
-            [
-                'Fecha de registro' => $fechaFiltro,
-                'Generado' => $reloj['generado'],
-            ],
-        ];
-    }
+    $datosCabecera = [
+        [
+            'Escuela' => $escuelasReporte === [] ? 'Sin escuela' : implode(', ', array_keys($escuelasReporte)),
+            'Convenio' => $textoConvenio($convenioDatos === null ? []
+                : [$convenioDatos['arreador'], $convenioDatos['institucion']]),
+        ],
+        [
+            'Fecha de registro' => $fechaFiltro,
+            'Generado' => $reloj['generado'],
+        ],
+    ];
     exportarPdf($filas, $base, $filtro, $tituloReporte, $totalesReporte, $reloj['generado'], $datosCabecera);
 }
 
 /* ===========================
    FUNCIONES
 =========================== */
+
+/** Pacientes: las mismas columnas y el mismo orden que la tabla de pacientes.php. */
+function exportarPacientes(mysqli $db, array $ids, string $formato, string $filtro): never
+{
+    $marcas = implode(',', array_fill(0, count($ids), '?'));
+    $pacientes = array_column(
+        consultarFilas($db, sqlListaPacientes() . " WHERE p.id_paciente IN ({$marcas})", [date('Y-m-d'), ...$ids]),
+        null,
+        'id_paciente'
+    );
+    $filas = [];
+    foreach ($ids as $id) {
+        $p = $pacientes[$id] ?? null;
+        if ($p === null) continue;
+        $filas[] = [
+            'Paciente' => $p['nombre'],
+            'Documento' => $p['documento'],
+            'Edad' => edadEnTexto($p['fecha_nacimiento']),
+            'Sexo' => (int) $p['es_femenino'] === 1 ? 'Femenino' : 'Masculino',
+            'Celular' => $p['telefono'] ?? '',
+            'Última consulta' => $p['ultima_consulta'] === null ? '' : date('d/m/Y', strtotime($p['ultima_consulta'])),
+            'Próximo agendamiento' => $p['proximo_agendamiento'] === null ? '' : date('d/m/Y H:i', strtotime($p['proximo_agendamiento'])),
+        ];
+    }
+    $base = 'pacientes-lista-' . date('Y-m-d_H-i');
+    if ($formato === 'xls') exportarExcel($filas, $base, 'Lista de pacientes', [], date('d/m/Y H:i'), [], $filtro);
+    exportarPdf($filas, $base, $filtro, 'Lista de pacientes', [], date('d/m/Y H:i'));
+    exit;
+}
 
 function h($valor): string
 {
