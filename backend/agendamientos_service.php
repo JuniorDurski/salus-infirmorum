@@ -1,0 +1,384 @@
+<?php
+
+/*
+ * Reglas de los agendamientos: estados, transiciones, altas, cambios y entradas.
+ *
+ * Los estados se reconocen siempre por su código (agendamiento_estados.codigo). El
+ * consultorio es el único que pasa a ATENDIENDO y FINALIZADO.
+ */
+
+require_once __DIR__ . '/consultorio_comun.php';
+
+const DURACION_AGENDAMIENTO = 15;
+
+/** Transiciones que se hacen desde la agenda. */
+const TRANSICIONES_AGENDA = [
+    'PENDIENTE' => ['CONFIRMADO', 'CANCELADO'],
+    'CONFIRMADO' => ['CANCELADO'],
+    'ATENDIENDO' => [],
+    'FINALIZADO' => [],
+    'CANCELADO' => [],
+];
+
+/** Transiciones exclusivas de la atención médica. */
+const TRANSICIONES_CONSULTORIO = [
+    'CONFIRMADO' => ['ATENDIENDO'],
+    'ATENDIENDO' => ['FINALIZADO'],
+];
+
+/** Estados en los que el agendamiento ocupa el horario del profesional. */
+const ESTADOS_QUE_OCUPAN = "'PENDIENTE', 'CONFIRMADO', 'ATENDIENDO'";
+
+function estadosAgendamiento(mysqli $db): array
+{
+    $estados = [];
+    foreach (consultarFilas($db, 'SELECT * FROM agendamiento_estados ORDER BY orden, nombre') as $estado) {
+        $estados[$estado['codigo']] = $estado;
+    }
+    return $estados;
+}
+
+/**
+ * ¿Se puede pasar de un estado a otro desde la agenda? Los estados que agregue la clínica
+ * (p. ej. "No asistió") se alternan con Pendiente y Confirmado, y se pueden cancelar.
+ */
+function transicionAgendaPermitida(array $actual, array $nuevo): bool
+{
+    if ((int) $nuevo['activo'] !== 1 || $actual['codigo'] === $nuevo['codigo']) return false;
+    $propioActual = (int) $actual['es_sistema'] !== 1;
+    $propioNuevo = (int) $nuevo['es_sistema'] !== 1;
+    if ($propioActual) return $propioNuevo || in_array($nuevo['codigo'], ['PENDIENTE', 'CONFIRMADO', 'CANCELADO'], true);
+    if ($propioNuevo) return in_array($actual['codigo'], ['PENDIENTE', 'CONFIRMADO'], true);
+    return in_array($nuevo['codigo'], TRANSICIONES_AGENDA[$actual['codigo']] ?? [], true);
+}
+
+/** Pendiente, Confirmado o un estado propio de la clínica: todavía se puede modificar. */
+function agendamientoEditable(array $agendamiento): bool
+{
+    return in_array($agendamiento['estado_codigo'], ['PENDIENTE', 'CONFIRMADO'], true)
+        || (int) $agendamiento['estado_sistema'] !== 1;
+}
+
+function sqlAgendamientos(): string
+{
+    return "SELECT a.id_agendamiento, a.id_paciente, a.id_profesional, a.fecha,
+                   TIME_FORMAT(a.hora, '%H:%i') AS hora, a.duracion_min, a.observaciones,
+                   a.entrada_directa, TIME_FORMAT(a.llegada_en, '%H:%i') AS llegada, a.llegada_en,
+                   a.id_agendamiento_origen, a.motivo_cancelacion, a.version,
+                   es.codigo AS estado_codigo, es.nombre AS estado, es.color AS estado_color,
+                   es.es_sistema AS estado_sistema,
+                   p.nombre AS paciente, p.documento, p.telefono, p.fecha_nacimiento,
+                   u.nombre AS profesional, esp.nombre AS especialidad,
+                   DATE_FORMAT(a.creado_en, '%d/%m/%Y %H:%i') AS creado_en, cr.nombre AS creado_por,
+                   DATE_FORMAT(a.actualizado_en, '%d/%m/%Y %H:%i') AS actualizado_en, ac.nombre AS actualizado_por,
+                   (SELECT n.id_agendamiento FROM agendamientos n
+                     WHERE n.id_agendamiento_origen = a.id_agendamiento) AS id_reagendado
+            FROM agendamientos a
+            INNER JOIN agendamiento_estados es ON es.id_estado = a.id_estado
+            INNER JOIN pacientes p ON p.id_paciente = a.id_paciente
+            INNER JOIN usuarios u ON u.id_usuario = a.id_profesional
+            LEFT JOIN usuario_configuraciones uc ON uc.id_usuario = a.id_profesional
+            LEFT JOIN especialidades esp ON esp.id_especialidad = uc.id_especialidad
+            LEFT JOIN usuarios cr ON cr.id_usuario = a.creado_por
+            LEFT JOIN usuarios ac ON ac.id_usuario = a.actualizado_por";
+}
+
+function obtenerAgendamiento(mysqli $db, int $id): array
+{
+    $fila = consultarFila($db, sqlAgendamientos() . ' WHERE a.id_agendamiento = ?', [$id])
+        ?? throw new ErrorConsultorio('El agendamiento no existe.', 404);
+    $fila['edad'] = edadEnTexto($fila['fecha_nacimiento']);
+    $fila['editable'] = agendamientoEditable($fila);
+    return $fila;
+}
+
+/** Bloquea el agendamiento dentro de la transacción y devuelve sus datos actuales. */
+function bloquearAgendamiento(mysqli $db, int $id): array
+{
+    $db->execute_query('SELECT 1 FROM agendamientos WHERE id_agendamiento = ? FOR UPDATE', [$id]);
+    return obtenerAgendamiento($db, $id);
+}
+
+/** Rechaza el cambio si otra persona modificó el agendamiento desde que se abrió. */
+function exigirVersionAgendamiento(array $agendamiento): void
+{
+    if ((int) ($_POST['version'] ?? 0) !== (int) $agendamiento['version']) {
+        throw new ErrorConsultorio('Otra persona modificó este agendamiento. Se actualizaron los datos: revíselos e intente de nuevo.', 409, ['codigo' => 'DESACTUALIZADO']);
+    }
+}
+
+/** Ordena las operaciones sobre la agenda de un profesional: evita dos altas simultáneas iguales. */
+function bloquearAgendaProfesional(mysqli $db, int $idProfesional): void
+{
+    $db->execute_query('SELECT 1 FROM usuarios WHERE id_usuario = ? FOR UPDATE', [$idProfesional]);
+}
+
+function exigirPacienteActivo(mysqli $db, int $idPaciente): void
+{
+    if (consultarFila($db, 'SELECT 1 FROM pacientes WHERE id_paciente = ? AND activo = 1', [$idPaciente]) === null) {
+        throw new ErrorConsultorio('Seleccione un paciente activo.');
+    }
+}
+
+/** Profesional, hora, duración y observaciones recibidos. La fecha va aparte. */
+function datosAgendaRecibidos(mysqli $db): array
+{
+    $hora = substr((string) ($_POST['hora'] ?? ''), 0, 5);
+    $duracion = (int) (($_POST['duracion_min'] ?? '') !== '' ? $_POST['duracion_min'] : DURACION_AGENDAMIENTO);
+    if (!esHora($hora)) throw new ErrorConsultorio('Indique una hora válida.');
+    if ($duracion < 5 || $duracion > 480) throw new ErrorConsultorio('La duración debe estar entre 5 y 480 minutos.');
+    if (minutosDelDia($hora) + $duracion > 1440) throw new ErrorConsultorio('El agendamiento no puede pasar de la medianoche.');
+    return [
+        'id_profesional' => (int) exigirProfesionalConsultorio($db, (int) ($_POST['id_profesional'] ?? 0))['id_profesional'],
+        'hora' => $hora,
+        'duracion_min' => $duracion,
+        'observaciones' => textoLimitado($_POST['observaciones'] ?? '', 500, 'Observaciones') ?: null,
+    ];
+}
+
+function fechaAgendaRecibida(): string
+{
+    $fecha = (string) ($_POST['fecha'] ?? '');
+    if (!esFechaIso($fecha)) throw new ErrorConsultorio('Indique una fecha válida.');
+    if ($fecha < date('Y-m-d')) throw new ErrorConsultorio('No se puede agendar en una fecha pasada.');
+    if ($fecha > date('Y-m-d', strtotime('+2 years'))) throw new ErrorConsultorio('La fecha es demasiado lejana.');
+    return $fecha;
+}
+
+function minutosDelDia(string $hora): int
+{
+    [$h, $m] = array_map('intval', explode(':', $hora));
+    return $h * 60 + $m;
+}
+
+/** Un paciente no puede tener dos agendamientos vigentes con el mismo profesional el mismo día. */
+function exigirSinDuplicado(mysqli $db, int $idPaciente, int $idProfesional, string $fecha, int $excepto = 0): void
+{
+    $existente = agendamientoVigenteDelDia($db, $idPaciente, $idProfesional, $fecha, $excepto);
+    if ($existente !== null) {
+        throw new ErrorConsultorio(
+            "El paciente ya tiene un agendamiento con ese profesional ese día, a las {$existente['hora']}.",
+            409,
+            ['codigo' => 'DUPLICADO', 'id_agendamiento' => (int) $existente['id_agendamiento']]
+        );
+    }
+}
+
+function agendamientoVigenteDelDia(mysqli $db, int $idPaciente, int $idProfesional, string $fecha, int $excepto = 0): ?array
+{
+    return consultarFila(
+        $db,
+        sqlAgendamientos() . ' WHERE a.id_paciente = ? AND a.id_profesional = ? AND a.fecha = ? AND a.id_agendamiento <> ?
+            AND es.codigo IN (' . ESTADOS_QUE_OCUPAN . ') ORDER BY a.hora LIMIT 1',
+        [$idPaciente, $idProfesional, $fecha, $excepto]
+    );
+}
+
+/** Avisa si el horario ya está ocupado. La pantalla puede insistir (sobreturno). */
+function exigirHorarioLibre(mysqli $db, array $datos, string $fecha, int $excepto = 0): void
+{
+    if (($_POST['permitir_superposicion'] ?? '') === '1') return;
+    $inicio = minutosDelDia($datos['hora']);
+    $ocupados = consultarFilas(
+        $db,
+        sqlAgendamientos() . ' WHERE a.id_profesional = ? AND a.fecha = ? AND a.id_agendamiento <> ?
+            AND es.codigo IN (' . ESTADOS_QUE_OCUPAN . ') ORDER BY a.hora',
+        [$datos['id_profesional'], $fecha, $excepto]
+    );
+    foreach ($ocupados as $otro) {
+        $desde = minutosDelDia($otro['hora']);
+        if ($inicio < $desde + (int) $otro['duracion_min'] && $desde < $inicio + $datos['duracion_min']) {
+            throw new ErrorConsultorio(
+                "El profesional ya tiene a {$otro['paciente']} a las {$otro['hora']} ({$otro['duracion_min']} min).",
+                409,
+                ['codigo' => 'SUPERPOSICION']
+            );
+        }
+    }
+}
+
+function insertarAgendamiento(mysqli $db, array $columnas): int
+{
+    $estados = estadosAgendamiento($db);
+    $columnas['id_estado'] = (int) $estados[$columnas['estado']]['id_estado'];
+    $estado = $columnas['estado'];
+    unset($columnas['estado']);
+    $columnas['creado_por'] = usuarioSesionId();
+    $marcas = implode(', ', array_fill(0, count($columnas), '?'));
+    $db->execute_query('INSERT INTO agendamientos (' . implode(', ', array_keys($columnas)) . ") VALUES ({$marcas})", array_values($columnas));
+    $id = (int) $db->insert_id;
+    unset($columnas['id_estado'], $columnas['creado_por']);
+    registrarAuditoria($db, 'CONSULTORIO', 'agendamientos', $columnas['entrada_directa'] ?? 0 ? 'REGISTRAR_ENTRADA' : 'CREAR', $id, null, ['estado' => $estado] + $columnas);
+    return $id;
+}
+
+/** Aplica cambios de columnas, incrementa la versión y audita solo lo que cambió. */
+function modificarAgendamiento(mysqli $db, array $actual, array $cambios, string $accion): void
+{
+    $anterior = [
+        'estado' => $actual['estado_codigo'], 'id_profesional' => $actual['id_profesional'], 'hora' => $actual['hora'],
+        'duracion_min' => $actual['duracion_min'], 'observaciones' => $actual['observaciones'],
+        'llegada_en' => $actual['llegada_en'], 'motivo_cancelacion' => $actual['motivo_cancelacion'],
+    ];
+    [$antes, $despues] = cambiosAuditoria($anterior, $cambios);
+    if ($despues === []) return;
+
+    $columnas = $despues;
+    if (isset($columnas['estado'])) {
+        $columnas['id_estado'] = (int) estadosAgendamiento($db)[$columnas['estado']]['id_estado'];
+        unset($columnas['estado']);
+    }
+    if (isset($columnas['llegada_en'])) $columnas['llegada_por'] = usuarioSesionId();
+    $asignaciones = implode(', ', array_map(static fn(string $c): string => "{$c} = ?", array_keys($columnas)));
+    $db->execute_query(
+        "UPDATE agendamientos SET {$asignaciones}, version = version + 1, actualizado_por = ?, actualizado_en = NOW() WHERE id_agendamiento = ?",
+        [...array_values($columnas), usuarioSesionId(), $actual['id_agendamiento']]
+    );
+    registrarAuditoria($db, 'CONSULTORIO', 'agendamientos', $accion, (int) $actual['id_agendamiento'], $antes, $despues);
+}
+
+/** Cambio de estado hecho por la atención médica. Se llama con el agendamiento ya bloqueado. */
+function avanzarEstadoConsultorio(mysqli $db, array $agendamiento, string $nuevo): void
+{
+    if (!in_array($nuevo, TRANSICIONES_CONSULTORIO[$agendamiento['estado_codigo']] ?? [], true)) {
+        throw new ErrorConsultorio("El agendamiento está {$agendamiento['estado']} y no admite este cambio.", 409);
+    }
+    modificarAgendamiento($db, $agendamiento, ['estado' => $nuevo], $nuevo === 'ATENDIENDO' ? 'INICIAR_ATENCION' : 'FINALIZAR_ATENCION');
+}
+
+/* ---------- Operaciones de la agenda ---------- */
+
+function crearAgendamiento(mysqli $db): int
+{
+    $fecha = fechaAgendaRecibida();
+    $datos = datosAgendaRecibidos($db);
+    $idPaciente = (int) ($_POST['id_paciente'] ?? 0);
+    return enTransaccion($db, static function () use ($db, $datos, $fecha, $idPaciente): int {
+        bloquearAgendaProfesional($db, $datos['id_profesional']);
+        exigirPacienteActivo($db, $idPaciente);
+        exigirSinDuplicado($db, $idPaciente, $datos['id_profesional'], $fecha);
+        exigirHorarioLibre($db, $datos, $fecha);
+        return insertarAgendamiento($db, ['id_paciente' => $idPaciente, 'fecha' => $fecha, 'estado' => 'PENDIENTE'] + $datos);
+    });
+}
+
+/** Edita sin cambiar el día. Para otra fecha se reagenda. */
+function editarAgendamiento(mysqli $db, int $id): int
+{
+    $datos = datosAgendaRecibidos($db);
+    enTransaccion($db, static function () use ($db, $id, $datos): void {
+        bloquearAgendaProfesional($db, $datos['id_profesional']);
+        $actual = bloquearAgendamiento($db, $id);
+        exigirVersionAgendamiento($actual);
+        if (!agendamientoEditable($actual)) throw new ErrorConsultorio("Un agendamiento {$actual['estado']} no se puede editar.", 409);
+        if ($actual['fecha'] < date('Y-m-d')) throw new ErrorConsultorio('El agendamiento es de una fecha pasada: use Reagendar.', 409);
+        exigirSinDuplicado($db, (int) $actual['id_paciente'], $datos['id_profesional'], $actual['fecha'], $id);
+        $cambiaHorario = $datos['hora'] !== $actual['hora'] || $datos['duracion_min'] !== (int) $actual['duracion_min']
+            || $datos['id_profesional'] !== (int) $actual['id_profesional'];
+        if ($cambiaHorario) exigirHorarioLibre($db, $datos, $actual['fecha'], $id);
+        modificarAgendamiento($db, $actual, $datos, 'MODIFICAR');
+    });
+    return $id;
+}
+
+/** Cancela el actual y crea otro en Pendiente, enlazado al anterior. */
+function reagendarAgendamiento(mysqli $db, int $id): int
+{
+    $fecha = fechaAgendaRecibida();
+    $datos = datosAgendaRecibidos($db);
+    return enTransaccion($db, static function () use ($db, $id, $fecha, $datos): int {
+        bloquearAgendaProfesional($db, $datos['id_profesional']);
+        $actual = bloquearAgendamiento($db, $id);
+        exigirVersionAgendamiento($actual);
+        if (!agendamientoEditable($actual)) throw new ErrorConsultorio("Un agendamiento {$actual['estado']} no se puede reagendar.", 409);
+        if ($actual['llegada_en'] !== null) throw new ErrorConsultorio('El paciente ya llegó: no se puede reagendar esta consulta.', 409);
+        $idPaciente = (int) $actual['id_paciente'];
+        exigirPacienteActivo($db, $idPaciente);
+        exigirSinDuplicado($db, $idPaciente, $datos['id_profesional'], $fecha, $id);
+        exigirHorarioLibre($db, $datos, $fecha, $id);
+        modificarAgendamiento($db, $actual, [
+            'estado' => 'CANCELADO',
+            'motivo_cancelacion' => 'Reagendado para el ' . fechaPantalla($fecha) . ' a las ' . $datos['hora'],
+        ], 'REAGENDAR');
+        return insertarAgendamiento($db, [
+            'id_paciente' => $idPaciente, 'fecha' => $fecha, 'estado' => 'PENDIENTE', 'id_agendamiento_origen' => $id,
+        ] + $datos);
+    });
+}
+
+function cambiarEstadoAgendamiento(mysqli $db, int $id): int
+{
+    enTransaccion($db, static function () use ($db, $id): void {
+        $actual = bloquearAgendamiento($db, $id);
+        exigirVersionAgendamiento($actual);
+        $estados = estadosAgendamiento($db);
+        $nuevo = $estados[(string) ($_POST['estado'] ?? '')] ?? throw new ErrorConsultorio('El estado no es válido.', 400);
+        if (!transicionAgendaPermitida($estados[$actual['estado_codigo']], $nuevo)) {
+            throw new ErrorConsultorio("No se puede pasar de {$actual['estado']} a {$nuevo['nombre']} desde la agenda.", 409);
+        }
+        $cambios = ['estado' => $nuevo['codigo']];
+        if ($nuevo['codigo'] === 'CANCELADO') {
+            $cambios['motivo_cancelacion'] = textoLimitado($_POST['motivo'] ?? '', 250, 'Motivo') ?: null;
+        } elseif (in_array($nuevo['codigo'], ['PENDIENTE', 'CONFIRMADO'], true) && (int) $actual['estado_sistema'] !== 1) {
+            // Vuelve a ocupar el horario: no puede chocar con otro que se haya cargado mientras tanto.
+            exigirSinDuplicado($db, (int) $actual['id_paciente'], (int) $actual['id_profesional'], $actual['fecha'], $id);
+        }
+        modificarAgendamiento($db, $actual, $cambios, 'CAMBIAR_ESTADO');
+    });
+    return $id;
+}
+
+/** Agendamientos de hoy del paciente que todavía se pueden usar para registrar su entrada. */
+function agendamientosDeHoy(mysqli $db, int $idPaciente): array
+{
+    return consultarFilas(
+        $db,
+        sqlAgendamientos() . ' WHERE a.id_paciente = ? AND a.fecha = ? AND es.codigo IN (' . ESTADOS_QUE_OCUPAN . ') ORDER BY a.hora',
+        [$idPaciente, date('Y-m-d')]
+    );
+}
+
+/**
+ * Registra la llegada del paciente. Con agendamiento de hoy lo confirma (y permite
+ * cambiar el profesional); sin agendamiento crea uno Confirmado. No genera duplicados:
+ * si ya hay uno con ese profesional, usa ese.
+ */
+function registrarEntrada(mysqli $db): array
+{
+    $idPaciente = (int) ($_POST['id_paciente'] ?? 0);
+    $idAgendamiento = (int) ($_POST['id_agendamiento'] ?? 0);
+    $idProfesional = (int) exigirProfesionalConsultorio($db, (int) ($_POST['id_profesional'] ?? 0))['id_profesional'];
+    $observaciones = textoLimitado($_POST['observaciones'] ?? '', 500, 'Observaciones') ?: null;
+    $hoy = date('Y-m-d');
+
+    return enTransaccion($db, static function () use ($db, $idPaciente, $idAgendamiento, $idProfesional, $observaciones, $hoy): array {
+        bloquearAgendaProfesional($db, $idProfesional);
+        exigirPacienteActivo($db, $idPaciente);
+        if ($idAgendamiento === 0) {
+            $idAgendamiento = (int) (agendamientoVigenteDelDia($db, $idPaciente, $idProfesional, $hoy)['id_agendamiento'] ?? 0);
+        }
+        if ($idAgendamiento === 0) {
+            $id = insertarAgendamiento($db, [
+                'id_paciente' => $idPaciente, 'id_profesional' => $idProfesional, 'fecha' => $hoy, 'hora' => date('H:i'),
+                'duracion_min' => DURACION_AGENDAMIENTO, 'observaciones' => $observaciones, 'entrada_directa' => 1,
+                'llegada_en' => date('Y-m-d H:i:s'), 'llegada_por' => usuarioSesionId(), 'estado' => 'CONFIRMADO',
+            ]);
+            return ['id_agendamiento' => $id, 'creado' => true];
+        }
+
+        $actual = bloquearAgendamiento($db, $idAgendamiento);
+        if ((int) $actual['id_paciente'] !== $idPaciente) throw new ErrorConsultorio('El agendamiento no corresponde al paciente.', 400);
+        if ($actual['fecha'] !== $hoy) throw new ErrorConsultorio('Solo se registra la llegada el día del agendamiento.', 409);
+        if ($actual['llegada_en'] !== null) {
+            throw new ErrorConsultorio("La entrada ya fue registrada a las {$actual['llegada']} con {$actual['profesional']}.", 409, ['codigo' => 'YA_REGISTRADA']);
+        }
+        if (!in_array($actual['estado_codigo'], ['PENDIENTE', 'CONFIRMADO'], true)) {
+            throw new ErrorConsultorio("El agendamiento está {$actual['estado']}.", 409);
+        }
+        exigirSinDuplicado($db, $idPaciente, $idProfesional, $hoy, $idAgendamiento);
+        $cambios = ['estado' => 'CONFIRMADO', 'id_profesional' => $idProfesional, 'llegada_en' => date('Y-m-d H:i:s')];
+        if ($observaciones !== null) $cambios['observaciones'] = $observaciones;
+        modificarAgendamiento($db, $actual, $cambios, 'REGISTRAR_ENTRADA');
+        return ['id_agendamiento' => $idAgendamiento, 'creado' => false];
+    });
+}
