@@ -46,6 +46,15 @@ try {
             }
             servirImagenLoteEco();
             break;
+        case 'lote_configuracion':
+        case 'lote_configurar':
+            if (!tienePermiso($identidad, 'reportes.eco.editar')) {
+                responderJson(['status' => 'error', 'mensaje' => 'No tiene permiso para editar informes ECO.'], 403);
+            }
+            if ($q === 'lote_configuracion') responderConfiguracionLoteEco($conexion);
+            validarCsrf();
+            guardarConfiguracionLoteEco($conexion, $identidad);
+            break;
         case 'lote_analizar':
         case 'lote_aplicar':
             if (!tienePermiso($identidad, 'reportes.eco.editar')) {

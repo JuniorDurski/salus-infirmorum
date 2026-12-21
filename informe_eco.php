@@ -43,11 +43,21 @@ include 'menu.php';
 .eco-lote-tabla td { vertical-align: middle; }
 .eco-lote-estudios { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
 .eco-lote-miniatura { display: grid; justify-items: center; gap: 4px; width: 104px; min-height: 0; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); cursor: zoom-in; }
+.eco-lote-imagen { display: grid; gap: 4px; justify-items: stretch; }
+.eco-lote-imagen.descartada img { opacity: .3; }
 .eco-lote-miniatura:hover { background: var(--surface-2); color: var(--text); border-color: var(--btn-bg); }
 .eco-lote-miniatura img { display: block; width: 94px; height: 70px; object-fit: cover; border-radius: 5px; background: #000; }
 .eco-lote-miniatura .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; }
 .eco-lote-resumen { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 .eco-lote-fila-error { background: var(--danger-soft); }
+.eco-lote-config { border: 1px solid var(--border); border-radius: 12px; margin-bottom: 14px; padding: 12px 14px; }
+.eco-lote-config summary { cursor: pointer; font-weight: 700; }
+.eco-lote-config[open] summary { margin-bottom: 12px; }
+.eco-lote-config fieldset { border: 1px solid var(--border); border-radius: 10px; align-content: start; display: grid; gap: 8px; margin: 0; min-width: 0; padding: 8px 12px 12px; }
+.eco-lote-config legend { font-weight: 600; padding: 0 6px; }
+.eco-lote-config fieldset label { align-items: center; display: grid; gap: 8px; grid-template-columns: 104px minmax(0, 1fr); margin: 0; }
+.eco-lote-config-pie { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin-top: 12px; }
+.eco-lote-config-pie .help-text { flex: 1 1 260px; margin: 0; }
 .eco-lote-origenes { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
 .eco-lote-origen { border: 1px solid var(--border); border-radius: 12px; display: grid; align-content: start; gap: 8px; padding: 14px; }
 .eco-lote-origen small { color: var(--muted, #64748b); }
@@ -192,13 +202,21 @@ include 'menu.php';
         <button class="icon-button" type="button" onclick="modalLoteEco.close()" aria-label="Cerrar">×</button>
     </div>
     <div class="modal-body">
+        <details class="eco-lote-config" id="loteEcoConfig">
+            <summary>Imagen de cada estudio, por escuela</summary>
+            <p class="help-text" style="margin-top:0">Elija qué número de imagen de la carpeta corresponde a cada estudio. Las demás se descartan.</p>
+            <div class="campo"><label for="loteEcoEscuela">Escuela</label><select id="loteEcoEscuela"></select></div>
+            <div class="field-grid" id="loteEcoPosiciones"></div>
+            <div class="eco-lote-config-pie">
+                <p class="help-text" id="loteEcoConfigEstado"></p>
+                <button type="button" class="btn-small" id="loteEcoGuardarConfig" onclick="guardarConfigLoteEco()" disabled>Guardar para esta escuela</button>
+            </div>
+        </details>
         <div id="loteEcoPaso1">
             <p class="help-text" style="margin-top:0">
                 Suba el comprimido del ecógrafo o seleccione sus carpetas (una carpeta por postulante, nombrada con sus apellidos).
                 Las carpetas se comparan con los <strong id="loteEcoCantidad">0</strong> postulantes de la lista actual,
-                así que primero filtre por fecha o escuela. Las imágenes se asignan en orden:
-                hombres <em>Abdominal → Testicular</em>; mujeres <em>Abdominal → Ginecológica → Mamaria</em>.
-                En DISERSANFA hay un solo estudio: hombres <em>Testicular</em>; mujeres <em>Ginecológica</em>.
+                así que primero filtre por fecha o escuela. Las imágenes se numeran en orden de captura.
                 <em>Transvaginal</em> imprime las mismas imágenes de la Ginecológica.
             </p>
             <div class="eco-lote-origenes">
@@ -227,7 +245,7 @@ include 'menu.php';
         </div>
         <div id="loteEcoPaso2" hidden>
             <div class="eco-lote-resumen" id="loteEcoResumen"></div>
-            <p class="help-text" style="margin-top:0">Revise a quién corresponde cada carpeta. Puede corregir el postulante o elegir «No cargar».</p>
+            <p class="help-text" style="margin-top:0">Revise a quién corresponde cada carpeta. Puede corregir el postulante, elegir «No cargar» o descartar una imagen que no corresponda: las siguientes se corren un lugar.</p>
             <div class="table-wrap"><table class="data-table tabla-movil eco-lote-tabla">
                 <thead><tr><th>Carpeta</th><th data-ancho>Postulante</th><th data-ancho>Se cargará como</th></tr></thead>
                 <tbody id="loteEcoFilas"></tbody>
@@ -673,20 +691,91 @@ function imprimirTodos(codigo) {
 }
 
 // ---- Carga masiva desde un comprimido (zip, rar, 7z, tar…) ----
-const ESTUDIOS_LOTE_ECO = {
-    MASCULINO: ['ABDOMINAL_URGENCIA', 'TESTICULAR'],
-    FEMENINO: ['ABDOMINAL_URGENCIA', 'GINECOLOGICA', 'MAMARIA'],
-};
-// DISERSANFA solo tiene una ecografía por postulante (mismo criterio que estudiosLoteEco en el backend).
-const ESTUDIOS_LOTE_ECO_DISERSANFA = {
-    MASCULINO: ['TESTICULAR'],
-    FEMENINO: ['GINECOLOGICA'],
-};
+const LOTE_ECO_DESCARTAR = 'DESCARTAR';
+let configLoteEco = null; // {posiciones, general, escuelas:{id:{MASCULINO, FEMENINO}}, elegibles}
+let escuelaConfigLoteEco = ''; // escuela que muestra la sección
+
+const nombreEstudioEco = codigo => plantillasEco.find(item => item.codigo === codigo)?.nombre || codigo;
+const estudiosEscuelaLoteEco = idEscuela => configLoteEco.escuelas[String(Number(idEscuela))] || configLoteEco.general;
 function estudiosLoteEcoPaciente(paciente) {
-    const sexo = String(paciente.sexo || '').toUpperCase();
-    const tabla = String(paciente.escuela || '').trim().toUpperCase() === 'DISERSANFA'
-        ? ESTUDIOS_LOTE_ECO_DISERSANFA : ESTUDIOS_LOTE_ECO;
-    return tabla[sexo] || tabla.MASCULINO;
+    return estudiosEscuelaLoteEco(paciente.id_escuela)[String(paciente.sexo).toUpperCase() === 'FEMENINO' ? 'FEMENINO' : 'MASCULINO'];
+}
+
+// ---- Sección "Imagen de cada estudio" ----
+// Se guarda como lista: el estudio de la imagen 1, el de la 2… y DESCARTAR en las que no se usan.
+function leerConfigLoteEco() {
+    const leer = sexo => {
+        const lista = [];
+        loteEcoPosiciones.querySelectorAll(`[data-sexo="${sexo}"]`).forEach(select => {
+            if (select.value) lista[Number(select.value) - 1] = select.dataset.estudio;
+        });
+        return Array.from(lista, codigo => codigo || LOTE_ECO_DESCARTAR);
+    };
+    return {MASCULINO: leer('MASCULINO'), FEMENINO: leer('FEMENINO')};
+}
+
+function configLoteEcoSinGuardar() {
+    const guardada = estudiosEscuelaLoteEco(escuelaConfigLoteEco), actual = leerConfigLoteEco();
+    return ['MASCULINO', 'FEMENINO'].some(sexo => configLoteEco.elegibles[sexo].some(codigo =>
+        actual[sexo].indexOf(codigo) !== guardada[sexo].indexOf(codigo)));
+}
+
+// Una imagen es de un solo estudio: si ya era de otro, los dos intercambian el número.
+function cambiarImagenEstudioLoteEco(select) {
+    const otro = [...loteEcoPosiciones.querySelectorAll(`[data-sexo="${select.dataset.sexo}"]`)]
+        .find(item => item !== select && item.value && item.value === select.value);
+    if (otro) otro.value = otro.dataset.anterior = select.dataset.anterior;
+    select.dataset.anterior = select.value;
+    estadoConfigLoteEco();
+}
+
+function estadoConfigLoteEco() {
+    const cambios = configLoteEcoSinGuardar();
+    loteEcoGuardarConfig.disabled = !escuelaConfigLoteEco || !cambios;
+    loteEcoConfigEstado.textContent = !escuelaConfigLoteEco ? 'No hay escuelas para configurar.'
+        : cambios ? 'Hay cambios sin guardar.'
+        : configLoteEco.escuelas[escuelaConfigLoteEco] ? 'Esta escuela tiene su propia configuración.'
+        : 'Esta escuela usa la configuración general.';
+}
+
+function renderConfigLoteEco() {
+    const estudios = estudiosEscuelaLoteEco(escuelaConfigLoteEco);
+    loteEcoEscuela.value = escuelaConfigLoteEco;
+    loteEcoPosiciones.innerHTML = [['MASCULINO', 'Varón'], ['FEMENINO', 'Mujer']].map(([sexo, titulo]) => {
+        const codigos = [...new Set([...configLoteEco.general[sexo], ...configLoteEco.elegibles[sexo]])];
+        return `<fieldset><legend>${titulo}</legend>${codigos.map(codigo => {
+            const numero = estudios[sexo].indexOf(codigo) + 1;
+            return `<label><span>${Salus.escape(nombreEstudioEco(codigo))}</span><select data-sexo="${sexo}" data-estudio="${codigo}" data-anterior="${numero || ''}">
+                ${Array.from({length: configLoteEco.posiciones}, (_, i) => `<option value="${i + 1}" ${i + 1 === numero ? 'selected' : ''}>Imagen ${i + 1}</option>`).join('')}
+                <option value="" ${numero ? '' : 'selected'}>No se carga</option></select></label>`;
+        }).join('')}</fieldset>`;
+    }).join('');
+    estadoConfigLoteEco();
+}
+
+function avisarConfigSinGuardarLoteEco() {
+    if (!configLoteEcoSinGuardar()) return false;
+    loteEcoConfig.open = true;
+    loteEcoConfig.scrollIntoView({block:'nearest'});
+    Salus.toast('Guarde primero los cambios de «Imagen de cada estudio».', 'error');
+    return true;
+}
+
+async function guardarConfigLoteEco() {
+    const controles = [loteEcoEscuela, loteEcoGuardarConfig, ...loteEcoPosiciones.querySelectorAll('select')];
+    const cuerpo = Salus.form({id_escuela:escuelaConfigLoteEco, estudios:JSON.stringify(leerConfigLoteEco())});
+    controles.forEach(control => { control.disabled = true; });
+    try {
+        configLoteEco = await Salus.json('backend/informesEcoDAO.php?q=lote_configurar', {method:'POST', body:cuerpo});
+        renderConfigLoteEco();
+        if (loteEco) actualizarLoteEco();
+        Salus.toast('Configuración guardada.');
+    } catch (error) {
+        Salus.toast(error.message, 'error');
+    } finally {
+        controles.forEach(control => { control.disabled = false; });
+        estadoConfigLoteEco();
+    }
 }
 const ESTADOS_LOTE_ECO = {
     ok: ['badge-success', 'Coincide'],
@@ -700,8 +789,20 @@ const LOTE_ECO_MAX_BYTES = 40 * 1024 * 1024;
 const LOTE_ECO_IMAGEN = /\.(jpe?g|png|webp)$/i;
 let loteEcoCarpetas = new Map(); // ruta relativa "carpeta/sub/imagen.jpg" -> File
 
-function abrirLoteEco() {
+async function abrirLoteEco() {
     if (!puedeEditarEco) return;
+    try {
+        configLoteEco = await Salus.json('backend/informesEcoDAO.php?q=lote_configuracion');
+    } catch (error) {
+        return Salus.toast(error.message, 'error');
+    }
+    if (modalLoteEco.open) return;
+    // Arranca en la escuela del filtro o, si no hay, en la del primer postulante de la lista.
+    loteEcoEscuela.innerHTML = [...f_designacion.options].filter(opcion => opcion.value).map(opcion => `<option value="${Number(opcion.value)}">${Salus.escape(opcion.text)}</option>`).join('');
+    const escuelas = [...loteEcoEscuela.options].map(opcion => opcion.value);
+    escuelaConfigLoteEco = [f_designacion.value, ...pacientesEco.map(paciente => String(paciente.id_escuela ?? ''))].find(id => id && escuelas.includes(id)) || escuelas[0] || '';
+    renderConfigLoteEco();
+    loteEcoConfig.open = true;
     loteEco = null;
     loteEcoArchivo.value = '';
     loteEcoCarpetaInput.value = '';
@@ -908,6 +1009,7 @@ async function zipCarpetasLoteEco(entradas) {
 }
 
 async function analizarLoteEco() {
+    if (avisarConfigSinGuardarLoteEco()) return;
     let archivo = loteEcoArchivo.files[0];
     if (!archivo && !loteEcoCarpetas.size) return Salus.toast('Seleccione un comprimido o elija carpetas.', 'error');
     const entradas = archivo ? [] : entradasZipLoteEco();
@@ -932,6 +1034,7 @@ async function analizarLoteEco() {
         pacientesEco.forEach(paciente => cuerpo.append('ids[]', paciente.id_postulante));
         loteEco = await Salus.json('backend/informesEcoDAO.php?q=lote_analizar', {method:'POST', body:cuerpo});
         renderLoteEco();
+        loteEcoConfig.open = false;
         loteEcoPaso1.hidden = true;
         loteEcoPaso2.hidden = false;
         loteEcoAnalizar.hidden = true;
@@ -989,6 +1092,11 @@ function miniaturaLoteEco(entrada, etiqueta) {
 
 // Recalcula los estudios de cada fila, los repetidos y el resumen al cambiar una asignación.
 function actualizarLoteEco() {
+    const imagenLote = (indice, entrada, etiqueta) => {
+        const descartada = loteEco.carpetas[indice].descartadas?.has(entrada);
+        return `<div class="eco-lote-imagen ${descartada ? 'descartada' : ''}">${miniaturaLoteEco(entrada, descartada ? '<span class="badge badge-muted">Descartada</span>' : etiqueta)}
+            <button type="button" class="btn-small btn-secondary" data-lote-descartar="${indice}" data-entrada="${Salus.escape(entrada).replace(/"/g, '&quot;')}">${descartada ? 'Usar' : 'Descartar'}</button></div>`;
+    };
     const elegidos = [...loteEcoFilas.querySelectorAll('[data-lote-select]')].map(select => select.value);
     const usos = elegidos.reduce((mapa, id) => (id && (mapa[id] = (mapa[id] || 0) + 1), mapa), {});
     let listas = 0, imagenes = 0, problemas = 0;
@@ -998,8 +1106,9 @@ function actualizarLoteEco() {
         const id = elegidos[indice];
         const paciente = id ? pacienteEcoPorId(id) : null;
         // Sin estudio asignado igual se muestran las imágenes, para identificar la carpeta.
+        const activas = (fila.entradas || []).filter(entrada => !fila.descartadas?.has(entrada));
         const genericas = () => (fila.entradas || []).map((entrada, posicion) =>
-            miniaturaLoteEco(entrada, `<span class="badge badge-muted">Imagen ${posicion + 1}</span>`)).join('');
+            imagenLote(indice, entrada, `<span class="badge badge-muted">Imagen ${posicion + 1}</span>`)).join('');
         tr.classList.remove('eco-lote-fila-error');
         if (!paciente) { celda.innerHTML = genericas() + '<small class="help-text">No se cargará</small>'; return; }
         if (usos[id] > 1) {
@@ -1009,21 +1118,20 @@ function actualizarLoteEco() {
             return;
         }
         const codigos = estudiosLoteEcoPaciente(paciente);
-        const cantidad = Number(fila.imagenes);
-        if (cantidad > codigos.length) {
-            tr.classList.add('eco-lote-fila-error');
-            celda.innerHTML = genericas() + `<span class="badge badge-danger">${cantidad} imágenes; se esperan ${codigos.length}. No se cargará</span>`;
-            problemas++;
-            return;
-        }
-        celda.innerHTML = codigos.slice(0, cantidad).map((codigo, posicion) => {
-            const nombre = plantillasEco.find(item => item.codigo === codigo)?.nombre || codigo;
+        const cantidad = activas.length;
+        if (!cantidad) { celda.innerHTML = genericas() + '<small class="help-text">No se cargará</small>'; return; }
+        const faltan = codigos.slice(cantidad).filter(codigo => codigo !== LOTE_ECO_DESCARTAR).length;
+        celda.innerHTML = fila.entradas.map(entrada => {
+            const codigo = codigos[activas.indexOf(entrada)];
+            if (!codigo || codigo === LOTE_ECO_DESCARTAR) return imagenLote(indice, entrada, '<span class="badge badge-muted" title="No corresponde a ningún estudio en la configuración de la escuela">No se carga</span>');
+            const nombre = nombreEstudioEco(codigo);
             const reemplaza = tieneImagenEco(paciente.id_postulante, codigo);
-            return miniaturaLoteEco(fila.entradas?.[posicion],
+            return imagenLote(indice, entrada,
                 `<span class="badge ${reemplaza ? 'badge-warn' : 'badge-success'}" title="${reemplaza ? 'Ya tiene imagen' : 'Sin imagen todavía'}">${Salus.escape(nombre)}${reemplaza ? ' ↻' : ''}</span>`);
-        }).join('') + (cantidad < codigos.length ? ` <small class="help-text">(faltan ${codigos.length - cantidad})</small>` : '');
-        listas++;
-        imagenes += cantidad;
+        }).join('') + (faltan ? ` <small class="help-text">(faltan ${faltan})</small>` : '');
+        const aCargar = codigos.slice(0, cantidad).filter(codigo => codigo !== LOTE_ECO_DESCARTAR).length;
+        if (aCargar) listas++;
+        imagenes += aCargar;
     });
     const sinCarpeta = pacientesEco.filter(paciente => !usos[String(Number(paciente.id_postulante))]);
     loteEcoResumen.innerHTML = `<span class="badge badge-success">${listas} postulante(s) · ${imagenes} imagen(es)</span>`
@@ -1032,16 +1140,21 @@ function actualizarLoteEco() {
     loteEcoSinCarpeta.textContent = sinCarpeta.length
         ? `Postulantes de la lista sin carpeta (${sinCarpeta.length}): ` + sinCarpeta.map(paciente => paciente.nombre).join(', ')
         : 'Todos los postulantes de la lista tienen carpeta.';
-    loteEcoAplicar.disabled = problemas > 0 || listas === 0;
+    loteEcoAplicar.disabled = problemas > 0 || imagenes === 0;
     loteEcoAplicar.textContent = `Cargar ${imagenes} imagen(es)`;
 }
 
 async function aplicarLoteEco() {
-    if (!loteEco) return;
-    const asignaciones = loteEco.carpetas.map((fila, indice) => ({
-        carpeta: fila.carpeta,
-        id_postulante: Number(loteEcoFilas.querySelector(`[data-lote-select="${indice}"]`).value) || 0,
-    })).filter(item => item.id_postulante > 0);
+    if (!loteEco || avisarConfigSinGuardarLoteEco()) return;
+    const asignaciones = loteEco.carpetas.map((fila, indice) => {
+        const paciente = pacienteEcoPorId(loteEcoFilas.querySelector(`[data-lote-select="${indice}"]`).value);
+        return {
+            carpeta: fila.carpeta,
+            id_postulante: Number(paciente?.id_postulante) || 0,
+            estudios: paciente ? estudiosLoteEcoPaciente(paciente) : [],
+            descartadas: [...(fila.descartadas || [])],
+        };
+    }).filter(item => item.id_postulante > 0);
     loteEcoAplicar.disabled = true;
     loteEcoAplicar.textContent = 'Cargando…';
     try {
@@ -1052,6 +1165,7 @@ async function aplicarLoteEco() {
         modalLoteEco.close();
         let mensaje = `${respuesta.cargadas} imagen(es) cargadas para ${respuesta.postulantes} postulante(s).`;
         if (respuesta.omitidas) mensaje += ` ${respuesta.omitidas} omitida(s) porque ya tenían imagen.`;
+        if (respuesta.descartadas) mensaje += ` ${respuesta.descartadas} descartada(s).`;
         Salus.toast(mensaje, respuesta.errores?.length ? 'error' : undefined);
         if (respuesta.errores?.length) alert('Algunas imágenes no se cargaron:\n\n' + respuesta.errores.join('\n'));
         await cargarImagenesEco();
@@ -1064,9 +1178,26 @@ async function aplicarLoteEco() {
 
 modalImagenesEco.addEventListener('close', liberarVistasImagenEco);
 if (puedeEditarEco) {
+    loteEcoPosiciones.addEventListener('change', event => cambiarImagenEstudioLoteEco(event.target));
+    loteEcoEscuela.addEventListener('change', () => {
+        if (configLoteEcoSinGuardar() && !confirm('Hay cambios sin guardar en esta escuela. ¿Descartarlos?')) {
+            loteEcoEscuela.value = escuelaConfigLoteEco;
+            return;
+        }
+        escuelaConfigLoteEco = loteEcoEscuela.value;
+        renderConfigLoteEco();
+    });
     loteEcoFilas.addEventListener('click', event => {
         const boton = event.target.closest('[data-lote-ver]');
         if (boton) verImagenEco(boton.dataset.loteVer);
+        const descartar = event.target.closest('[data-lote-descartar]');
+        if (!descartar) return;
+        const {loteDescartar: indice, entrada} = descartar.dataset, fila = loteEco.carpetas[indice];
+        fila.descartadas ??= new Set();
+        if (!fila.descartadas.delete(entrada)) fila.descartadas.add(entrada);
+        actualizarLoteEco();
+        // La celda se volvió a dibujar: el foco vuelve al mismo botón.
+        [...loteEcoFilas.querySelectorAll(`[data-lote-descartar="${indice}"]`)].find(b => b.dataset.entrada === entrada)?.focus({preventScroll: true});
     });
 }
 Salus.filtrosAutomaticos([txtBuscar, f_designacion, f_fecha], buscar);

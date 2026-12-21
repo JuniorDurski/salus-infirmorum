@@ -162,6 +162,12 @@ La migración `V21` permite asociar hasta dos imágenes opcionales a cada inform
 ECO. Las rutas se almacenan por separado de los resultados JSON y la impresión
 puede incluirlas u omitirlas sin eliminar los archivos guardados.
 
+La migración `V63` crea `escuelas_imagenes_eco`: al cargar un comprimido, qué número de imagen de
+la carpeta corresponde a cada estudio, según la escuela y el sexo. Se configura en **Cargar
+comprimido > Imagen de cada estudio** y se guarda como lista (el estudio de la imagen 1, el de la
+2…). Las imágenes sin estudio se descartan. La escuela sin configuración usa el orden general:
+varón Abdominal y Testicular; mujer Abdominal, Ginecológica y Mamaria.
+
 ## Informe de audiometría
 
 La migración `V22` crea `postulantes_informes_audiometria` (un DX por postulante),

@@ -7,9 +7,9 @@
  *
  * El zip trae una carpeta por postulante nombrada con sus apellidos
  * ("aguilera_gauto20261102-132226-6BDC/ABD.../*.JPG"). Las imágenes se toman
- * en orden de captura (nombre de archivo) y se asignan a los estudios según
- * el sexo: hombres Abdominal, Testicular; mujeres Abdominal, Ginecológica, Mamaria.
- * DISERSANFA solo hace un estudio: hombres Testicular; mujeres Ginecológica.
+ * en orden de captura (nombre de archivo) y se asignan a los estudios según la
+ * escuela y el sexo. Cada escuela puede tener su orden (escuelas_imagenes_eco);
+ * las demás usan el general de estudiosGeneralesLoteEco().
  *
  * El zip se conserva en uploads/informes_eco/lotes/; las imágenes se extraen
  * a archivos temporales que se borran al terminar.
@@ -19,18 +19,98 @@ const LOTE_ECO_CARPETA = 'uploads/informes_eco/lotes';
 const LOTE_ECO_MAX_ENTRADAS = 5000;
 const LOTE_ECO_MAX_IMAGEN = 15 * 1024 * 1024;
 const LOTE_ECO_SIMILITUD_MINIMA = 0.75;
+const LOTE_ECO_POSICIONES = 10; // número de imagen más alto que se puede elegir
+const LOTE_ECO_DESCARTAR = 'DESCARTAR'; // imagen que no corresponde a ningún estudio
 
 require_once __DIR__ . '/codigos_pacientes.php';
 
-function estudiosLoteEco(bool $esFemenino, ?string $escuela = null): array
+/**
+ * Estudio de cada imagen (la 1.ª, la 2.ª…) en las escuelas sin configuración propia.
+ * Las imágenes que no son de ningún estudio, como el ecocardio de los varones, se descartan.
+ */
+function estudiosGeneralesLoteEco(): array
 {
-    // DISERSANFA solo tiene una ecografía por postulante.
-    if (strtoupper(trim((string) $escuela)) === 'DISERSANFA') {
-        return $esFemenino ? ['GINECOLOGICA'] : ['TESTICULAR'];
+    return [
+        'MASCULINO' => ['ABDOMINAL_URGENCIA', 'TESTICULAR'],
+        'FEMENINO' => ['ABDOMINAL_URGENCIA', 'GINECOLOGICA', 'MAMARIA'],
+    ];
+}
+
+/** Configuración guardada: [id_escuela => ['MASCULINO' => [...], 'FEMENINO' => [...]]]. */
+function estudiosPorEscuelaLoteEco(mysqli $db): array
+{
+    $escuelas = [];
+    foreach ($db->query('SELECT id_escuela, es_femenino, estudios FROM escuelas_imagenes_eco') as $fila) {
+        $id = (int) $fila['id_escuela'];
+        $escuelas[$id] ??= estudiosGeneralesLoteEco();
+        $escuelas[$id][(int) $fila['es_femenino'] === 1 ? 'FEMENINO' : 'MASCULINO'] =
+            json_decode((string) $fila['estudios'], true, 4, JSON_THROW_ON_ERROR);
     }
-    return $esFemenino
-        ? ['ABDOMINAL_URGENCIA', 'GINECOLOGICA', 'MAMARIA']
-        : ['ABDOMINAL_URGENCIA', 'TESTICULAR'];
+    return $escuelas;
+}
+
+/** Estudios con imágenes propias que admite cada sexo. */
+function estudiosElegiblesLoteEco(string $sexo): array
+{
+    return array_keys(array_filter(
+        plantillasInformeEco(),
+        static fn(array $p): bool => !isset($p['imagenes_de']) && in_array($p['sexo'], [null, $sexo], true)
+    ));
+}
+
+function responderConfiguracionLoteEco(mysqli $db): void
+{
+    responderJson([
+        'status' => 'ok',
+        'posiciones' => LOTE_ECO_POSICIONES,
+        'general' => estudiosGeneralesLoteEco(),
+        'escuelas' => (object) estudiosPorEscuelaLoteEco($db),
+        'elegibles' => ['MASCULINO' => estudiosElegiblesLoteEco('MASCULINO'), 'FEMENINO' => estudiosElegiblesLoteEco('FEMENINO')],
+    ]);
+}
+
+/** Guarda qué número de imagen corresponde a cada estudio en una escuela, para varones y mujeres. */
+function guardarConfiguracionLoteEco(mysqli $db, array $identidad): void
+{
+    $idEscuela = (int) ($_POST['id_escuela'] ?? 0);
+    $stmt = $db->prepare('SELECT 1 FROM escuelas WHERE id_escuela = ?');
+    $stmt->bind_param('i', $idEscuela);
+    $stmt->execute();
+    if ($stmt->get_result()->fetch_row() === null) throw new RuntimeException('Seleccione una escuela.');
+
+    $recibido = json_decode((string) ($_POST['estudios'] ?? ''), true, 4, JSON_THROW_ON_ERROR);
+    $listas = [];
+    foreach (['MASCULINO' => 'varón', 'FEMENINO' => 'mujer'] as $sexo => $nombre) {
+        $listas[$sexo] = validarEstudiosLoteEco($recibido[$sexo] ?? null, $sexo, $nombre);
+    }
+
+    $actor = (int) $identidad['id_usuario'];
+    $stmt = $db->prepare(
+        'INSERT INTO escuelas_imagenes_eco (id_escuela, es_femenino, estudios, actualizado_por)
+         VALUES (?, 0, ?, ?), (?, 1, ?, ?)
+         ON DUPLICATE KEY UPDATE estudios = VALUES(estudios), actualizado_por = VALUES(actualizado_por)'
+    );
+    $varon = json_encode($listas['MASCULINO'], JSON_THROW_ON_ERROR);
+    $mujer = json_encode($listas['FEMENINO'], JSON_THROW_ON_ERROR);
+    $stmt->bind_param('isiisi', $idEscuela, $varon, $actor, $idEscuela, $mujer, $actor);
+    $stmt->execute();
+    responderConfiguracionLoteEco($db);
+}
+
+/** Lista de estudios por número de imagen; "DESCARTAR" en las que no son de ninguno. */
+function validarEstudiosLoteEco($lista, string $sexo, string $nombre): array
+{
+    if (!is_array($lista) || count($lista) > LOTE_ECO_POSICIONES) throw new RuntimeException('La configuración no es válida.');
+    $lista = array_values($lista);
+    while ($lista !== [] && end($lista) === LOTE_ECO_DESCARTAR) array_pop($lista);
+    $permitidos = [...estudiosElegiblesLoteEco($sexo), LOTE_ECO_DESCARTAR];
+    foreach ($lista as $codigo) {
+        if (!in_array($codigo, $permitidos, true)) throw new RuntimeException("Hay un estudio no válido en {$nombre}.");
+    }
+    $estudios = array_diff($lista, [LOTE_ECO_DESCARTAR]);
+    if ($estudios === []) throw new RuntimeException("Elija la imagen de al menos un estudio para {$nombre}.");
+    if (count($estudios) !== count(array_unique($estudios))) throw new RuntimeException("Hay un estudio repetido en {$nombre}.");
+    return $lista;
 }
 
 /** Sube el zip, lo guarda y devuelve la propuesta de asignación carpeta → postulante. */
@@ -258,6 +338,8 @@ function aplicarLoteEco(mysqli $db, array $identidad): void
     $carpetas = carpetasLoteEco($zip);
 
     $porPostulante = [];
+    $descartadas = []; // imágenes que el usuario marcó como que no corresponden
+    $previstos = []; // estudios que mostró la pantalla para cada postulante
     foreach ($asignaciones as $asignacion) {
         $carpeta = (string) ($asignacion['carpeta'] ?? '');
         $id = (int) ($asignacion['id_postulante'] ?? 0);
@@ -265,17 +347,20 @@ function aplicarLoteEco(mysqli $db, array $identidad): void
         if (!isset($carpetas[$carpeta])) throw new RuntimeException("La carpeta {$carpeta} no está en el comprimido.");
         if (isset($porPostulante[$id])) throw new RuntimeException('Un mismo postulante quedó asignado a dos carpetas. Revise la lista.');
         $porPostulante[$id] = $carpeta;
+        $previstos[$id] = $asignacion['estudios'] ?? null;
+        $descartadas[$id] = array_filter((array) ($asignacion['descartadas'] ?? []), 'is_string');
     }
     if ($porPostulante === []) throw new RuntimeException('No hay carpetas asignadas a postulantes.');
 
     $stmtPaciente = $db->prepare(
-        'SELECT p.nombre, p.es_femenino, e.nombre AS escuela
+        'SELECT p.nombre, p.es_femenino, ' . sqlIdEscuelaPaciente('p') . ' AS id_escuela
            FROM pacientes p
-           LEFT JOIN escuelas e ON e.id_escuela = ' . sqlIdEscuelaPaciente('p') . '
           WHERE p.id_paciente = ? AND p.activo = 1'
     );
+    $general = estudiosGeneralesLoteEco();
+    $porEscuela = estudiosPorEscuelaLoteEco($db);
     $actor = (int) $identidad['id_usuario'];
-    $resumen = ['cargadas' => 0, 'omitidas' => 0, 'postulantes' => 0, 'errores' => []];
+    $resumen = ['cargadas' => 0, 'omitidas' => 0, 'descartadas' => 0, 'postulantes' => 0, 'errores' => []];
 
     try {
         foreach ($porPostulante as $id => $carpeta) {
@@ -286,17 +371,25 @@ function aplicarLoteEco(mysqli $db, array $identidad): void
                 $resumen['errores'][] = "{$carpeta}: el postulante ya no está activo.";
                 continue;
             }
-            $codigos = estudiosLoteEco((int) $paciente['es_femenino'] === 1, $paciente['escuela'] ?? null);
-            $imagenes = $carpetas[$carpeta];
-            if (count($imagenes) > count($codigos)) {
-                $resumen['errores'][] = "{$paciente['nombre']}: la carpeta tiene " . count($imagenes)
-                    . ' imágenes y se esperaban ' . count($codigos) . '. No se cargó.';
+            $sexo = (int) $paciente['es_femenino'] === 1 ? 'FEMENINO' : 'MASCULINO';
+            $codigos = ($porEscuela[(int) $paciente['id_escuela']] ?? $general)[$sexo];
+            // Otro usuario pudo cambiar la configuración: nunca cargar distinto de lo que se revisó.
+            if ($previstos[$id] !== $codigos) {
+                $resumen['errores'][] = "{$paciente['nombre']}: cambió la configuración de imágenes de la escuela. Vuelva a abrir la carga y revise.";
                 continue;
             }
+            // Las que quedan se numeran de nuevo, igual que en la pantalla.
+            $imagenes = array_values(array_diff($carpetas[$carpeta], $descartadas[$id]));
+            $resumen['descartadas'] += count($carpetas[$carpeta]) - count($imagenes);
             $cargoAlguna = false;
             foreach ($imagenes as $posicion => $entrada) {
+                $codigo = $codigos[$posicion] ?? LOTE_ECO_DESCARTAR;
+                if ($codigo === LOTE_ECO_DESCARTAR) {
+                    $resumen['descartadas']++;
+                    continue;
+                }
                 try {
-                    if (guardarImagenLoteEco($db, $zip, $entrada, $id, $codigos[$posicion], $actor, $reemplazar)) {
+                    if (guardarImagenLoteEco($db, $zip, $entrada, $id, $codigo, $actor, $reemplazar)) {
                         $resumen['cargadas']++;
                         $cargoAlguna = true;
                     } else {
