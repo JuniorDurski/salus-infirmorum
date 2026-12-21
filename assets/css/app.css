@@ -488,7 +488,8 @@ table { border-collapse: collapse; }
 
 /* ---------- Celulares y tablets ---------- */
 /* Lo que agrega app.js para pantallas chicas no se ve en PC. */
-.solo-movil, .btn-filtros, .filtros-activos, .menu-impresion-boton, .barra-seleccion { display: none; }
+.solo-movil, .btn-filtros, .filtros-activos, .menu-impresion-boton, .barra-seleccion, .panel-filtros, .btn-nuevo { display: none; }
+.menu-exportar { display: contents; }
 @media (max-width: 820px) {
     /* Base: 16px evita que el iPhone haga zoom al tocar un campo. */
     input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea { font-size: 16px; }
@@ -521,6 +522,24 @@ table { border-collapse: collapse; }
     .filtro-ver-todos { min-height: 36px; padding: .3rem .4rem; background: transparent; color: var(--primary); font-size: .84rem; }
     .filtro-ver-todos:hover { background: transparent; color: var(--primary-strong); }
 
+    /* Postulantes y Pacientes: filtros reunidos, exportación en un menú y formulario plegado. */
+    .page-header > .acciones-pagina { width: 100%; gap: 8px !important; }
+    .page-header .acciones-pagina > input[type="search"] { flex: 1 1 0; width: auto !important; }
+    .acciones-pagina > .btn-filtros { flex: 0 0 auto; }
+    .panel-filtros.abierto { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); }
+    .panel-filtros .context-bar { gap: 8px; margin: 0; padding: 0; border: 0; box-shadow: none; }
+    .panel-filtros .context-bar select { flex: 1 1 100%; }
+    .panel-filtros .grupo-fecha input { flex: 1 1 150px; min-width: 0; }
+    .panel-filtros .grupo-fecha label { flex: 1 1 100%; }
+    .panel-filtros ~ .filtros-activos { margin: 0 0 12px; }
+    .menu-exportar.con-menu { flex: 1 1 100%; }
+    .menu-exportar.con-menu.abierto { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .menu-exportar > .menu-impresion-boton, .menu-exportar > select { grid-column: 1 / -1; width: 100% !important; }
+    .menu-exportar > .menu-impresion-boton { border-color: var(--border); background: var(--surface); color: var(--text); }
+    .btn-nuevo { display: inline-flex; width: 100%; }
+    .formulario-movil { scroll-margin-top: 62px; }
+    .formulario-movil:not(.abierto) { display: none; }
+
     /* Impresión masiva con varias opciones: un solo botón que las despliega. */
     .card-header > .acciones-impresion { width: 100%; max-width: none; }
     .menu-impresion.con-menu { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
@@ -543,6 +562,10 @@ table { border-collapse: collapse; }
     table.data-table.tabla-movil tbody td { display: block; width: auto; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
     .tabla-movil td[data-etiqueta]::before { content: attr(data-etiqueta); display: block; margin-bottom: 2px; color: var(--muted); font-size: .72rem; font-weight: 700; }
     .tabla-movil tbody td.celda-principal, .tabla-movil tbody td.celda-acciones, .tabla-movil tbody td.empty-state { grid-column: 1 / -1; }
+    .tabla-movil tbody td.celda-principal { order: -1; }
+    .tabla-postulantes td:nth-child(2) { order: 1; }
+    .tabla-postulantes td:nth-child(3) { order: 2; }
+    .tabla-postulantes td:nth-child(5) { order: 3; }
     .tabla-movil tr:has(.celda-check) .celda-principal { padding-right: 40px !important; }
     table.data-table.tabla-movil tbody td.celda-check { position: absolute; top: 10px; right: 10px; }
     .tabla-movil .celda-check input, .check-todos input { width: 26px; height: 26px; margin: 0; }

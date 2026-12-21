@@ -16,8 +16,9 @@ include 'menu.php';
 
 <div class="page-header">
     <div><span class="eyebrow">Postulantes · Gestión</span><h1>Postulantes</h1><p>Registro de postulantes, pagos y saldos por escuela.</p></div>
-    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center">
-        <input id="filtroPacientes" type="search" placeholder="Buscar nombre, documento o código…" style="min-width:260px; width:auto">
+    <div class="acciones-pagina" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center">
+        <input id="filtroPacientes" type="search" data-texto-movil="Nombre, CI o código" placeholder="Buscar nombre, documento o código…" style="min-width:260px; width:auto">
+        <div class="menu-exportar" data-menu-impresion="Exportar">
         <select id="tipoExportacion" aria-label="Tipo de informe" style="width:auto">
             <option value="lista">Lista de postulantes</option>
             <option value="comision">Lista + comisión de gestión</option>
@@ -25,10 +26,11 @@ include 'menu.php';
         </select>
         <button type="button" class="btn-secondary" onclick="exportarLista('xls')" title="Descargar en Excel los postulantes de la lista">Excel</button>
         <button type="button" class="btn-secondary" onclick="exportarLista('pdf')" title="Generar un PDF con los postulantes de la lista">PDF</button>
+        </div>
     </div>
 </div>
 
-<div class="card context-bar" title="La selección se conserva en este navegador hasta presionar “Borrar selección”.">
+<div class="card context-bar" id="barraContexto" title="La selección se conserva en este navegador hasta presionar “Borrar selección”.">
     <label for="selectorEscuelaCobro">Escuela</label>
     <select id="selectorEscuelaCobro"><option value="">Todas las escuelas</option></select>
     <?php if ($puedeEditar): ?>
@@ -40,7 +42,7 @@ include 'menu.php';
 
 <div class="<?= $puedeEditar ? 'grid-2' : 'grid' ?>">
 <?php if ($puedeEditar): ?>
-    <section class="card">
+    <section class="card" id="seccionFormulario">
         <div class="card-header"><div><h2>Datos del postulante</h2><p class="help-text">Los campos marcados son obligatorios.</p></div></div>
         <form id="frmPersona">
             <input type="hidden" name="id_paciente" id="id_paciente">
@@ -79,12 +81,13 @@ include 'menu.php';
     <section class="card">
         <div class="card-header" style="flex-wrap:wrap">
             <div><h2 id="tituloEscuela">Todas las escuelas</h2><p class="help-text" id="resumen">Cargando registros…</p></div>
-            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center">
+            <div class="grupo-fecha" id="grupoFecha" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center">
+                <label class="solo-movil" for="filtroFecha">Fecha de registro</label>
                 <input id="filtroFecha" type="date" title="Fecha de registro en postulantes" aria-label="Filtrar por fecha de registro" style="width:auto">
                 <button type="button" class="btn-secondary btn-small" onclick="filtroFecha.value=''; renderTabla()">Todas las fechas</button>
             </div>
         </div>
-        <div class="table-wrap"><table class="data-table">
+        <div class="table-wrap"><table class="data-table tabla-movil tabla-postulantes">
             <thead><tr><th>Postulante</th><th>Total</th><th>Pagado</th><th>Saldo</th><th>Acciones</th></tr></thead>
             <tbody id="tabla"><tr><td colspan="5" class="empty-state">Cargando…</td></tr></tbody>
         </table></div>
@@ -199,6 +202,18 @@ const almacen = {
     del(k){try{localStorage.removeItem(k);}catch(e){}}
 };
 
+/* ---------- Pantallas chicas: filtros plegados y formulario detrás de "+ Nuevo" ---------- */
+const filtrosPagina=Salus.filtrosPagina({
+    buscador:filtroPacientes,grupos:[barraContexto,grupoFecha],
+    campos:puedeEditarPacientes?[selectorEscuelaCobro,selectorConvenioCobro,filtroFecha]:[selectorEscuelaCobro,filtroFecha],
+    limpiar:()=>{filtroPacientes.value='';filtroFecha.value='';borrarContexto();}
+});
+// Para registrar hacen falta la escuela y el convenio: si no están elegidos se muestran.
+const formularioMovil=puedeEditarPacientes?Salus.formularioMovil(seccionFormulario,'+ Nuevo postulante',()=>{
+    if(!selectorEscuelaCobro.value||!selectorConvenioCobro.value){filtrosPagina.abrir();barraContexto.scrollIntoView({block:'center'});}
+    else ci.focus();
+}):null;
+
 /* ---------- Formatos ---------- */
 function dinero(valor){
     return new Intl.NumberFormat('es-PY',{style:'currency',currency:'PYG',minimumFractionDigits:0,maximumFractionDigits:0}).format(Number(valor)||0);
@@ -241,7 +256,7 @@ function cargarConveniosContexto(idSeleccionado=''){
     const disponibles=conveniosDeEscuela(selectorEscuelaCobro.value);
     selectorConvenioCobro.disabled=!selectorEscuelaCobro.value;
     selectorConvenioCobro.innerHTML=(selectorEscuelaCobro.value?'<option value="">Seleccione un convenio</option>':'<option value="">Seleccione primero una escuela</option>')
-        +disponibles.map(c=>`<option value="${Number(c.id_arreador_escuela)}">${Salus.escape(c.arreador)} · H ${dinero(c.monto_total_hombre)} · M ${dinero(c.monto_total_mujer)}</option>`).join('');
+        +disponibles.map(c=>`<option value="${Number(c.id_arreador_escuela)}" data-corto="${Salus.escape(c.arreador).replace(/"/g,'&quot;')}">${Salus.escape(c.arreador)} · H ${dinero(c.monto_total_hombre)} · M ${dinero(c.monto_total_mujer)}</option>`).join('');
     if(disponibles.some(c=>String(c.id_arreador_escuela)===String(idSeleccionado)))selectorConvenioCobro.value=String(idSeleccionado);
     else if(disponibles.length===1)selectorConvenioCobro.value=String(disponibles[0].id_arreador_escuela);
     guardarContexto();
@@ -272,6 +287,7 @@ function renderTabla(){
     const convenio=convenioContexto(); // null si no hay convenio elegido (o sin permiso de edición)
     const escuela=escuelaContexto();
     tituloEscuela.textContent=(escuela?`${escuela.nombre} · ${finanzas.anio}`:`Todas las escuelas · ${finanzas.anio}`)+(convenio?` · ${convenio.arreador}`:'');
+    filtrosPagina.pintar();
     const porId=new Map(pacientes.map(p=>[Number(p.id_paciente),p]));
     // La fecha de la tabla es la del registro en postulantes, no la del alta del paciente.
     const filas=(finanzas.asignaciones||[]).map(a=>({a,p:porId.get(Number(a.id_paciente))})).filter(({a,p})=>p
@@ -483,7 +499,7 @@ function abrirPagos(idPaciente,opciones={}){
     const p=pacientes.find(item=>Number(item.id_paciente)===Number(idPaciente));if(!p)return;
     const a=asignacionDe(p.id_paciente);
     const convenio=a?(finanzas.convenios||[]).find(c=>Number(c.id_arreador_escuela)===Number(a.id_arreador_escuela)):convenioContexto();
-    if(!convenio){Salus.toast('Seleccione la escuela y el convenio en la barra superior.','warn');selectorEscuelaCobro.focus();return;}
+    if(!convenio){Salus.toast('Seleccione la escuela y el convenio en la barra superior.','warn');filtrosPagina.abrir();selectorEscuelaCobro.focus();return;}
     const tarifa=tarifaPara(p,convenio),pagado=Number(a?.pagado||0),saldo=Math.max(0,tarifa-pagado);
     let borrador=null;try{borrador=JSON.parse(almacen.get(claveBorrador(p.id_paciente))||'null');}catch(e){}
     // Sin registro, el código del formulario viaja con el cobro que crea el registro.
@@ -626,9 +642,11 @@ function editar(id) {
     id_paciente.value=p.id_paciente; nombre.value=p.nombre; codigo.value=p.codigo||''; ci.value=p.ci;
     fecha_nacimiento.value=p.fecha_nacimiento; es_femenino.value=p.es_femenino; grupo_sanguineo.value=p.grupo_sanguineo||'';
     telefono.value=p.telefono||''; url_foto.value=p.url_foto||''; id_pais.value=p.id_pais||'';
-    nombre.focus();
+    formularioMovil?.abrir();
+    nombre.focus({preventScroll:window.matchMedia('(max-width: 820px)').matches});
 }
 function limpiar(){
+    formularioMovil?.cerrar();
     frmPersona.reset();id_paciente.value='';url_foto.value='';id_pais.value='';telefono.value='';mensaje.textContent='';
 }
 // Exporta a Excel o PDF exactamente los postulantes que se ven en la tabla.
@@ -718,7 +736,7 @@ if (puedeEditarPacientes) {
     frmPersona.addEventListener('submit',async event=>{
         event.preventDefault(); mensaje.textContent='';
         const esNuevo=!id_paciente.value;
-        if(esNuevo&&(!selectorEscuelaCobro.value||!selectorConvenioCobro.value)){mensaje.textContent='Seleccione primero la escuela y el convenio en la barra superior.';selectorEscuelaCobro.focus();return;}
+        if(esNuevo&&(!selectorEscuelaCobro.value||!selectorConvenioCobro.value)){mensaje.textContent='Seleccione primero la escuela y el convenio en la barra superior.';filtrosPagina.abrir();selectorEscuelaCobro.focus();return;}
         try{
             const codigoFormulario=codigo.value.trim();
             const resultado=await Salus.json('backend/postulantesDAO.php?q=guardar',{method:'POST',body:new FormData(frmPersona)});
@@ -758,7 +776,7 @@ if (puedeEditarPacientes) {
 }
 (async()=>{
     try{
-        filtroFecha.value=hoyAplicacion;
+        filtroFecha.defaultValue=filtroFecha.value=hoyAplicacion;
         await cargarCatalogos();await cargarFinanzas();restaurarContexto();await cargar();
         // Si la página se recargó con el modal abierto, se vuelve a abrir con su borrador.
         const abierto=puedeEditarPacientes?almacen.get(storagePagoAbierto):null;

@@ -62,42 +62,115 @@
             movil.addEventListener('change', ajustarTexto);
             ajustarTexto();
 
+            return () => Salus.pintarFiltros({
+                boton, activos, limpiar, buscador, campos: campos.slice(1), etiqueta
+            });
+        },
+        // Actualiza "Filtros (n)" y las etiquetas de los filtros activos.
+        pintarFiltros({ boton, activos, limpiar, buscador, campos, etiqueta }) {
             const valorVisible = campo => {
-                if (campo.tagName === 'SELECT') return campo.selectedOptions[0]?.textContent.trim() || '';
+                if (campo.tagName === 'SELECT') {
+                    const opcion = campo.selectedOptions[0];
+                    return opcion?.dataset.corto || opcion?.textContent.trim() || '';
+                }
                 if (campo.type !== 'date') return campo.value;
-                // El valor inicial de la fecha lo pone el servidor con el día actual.
+                // El valor inicial de la fecha es el día actual.
                 return campo.value === campo.defaultValue ? 'Hoy' : campo.value.split('-').reverse().join('/');
             };
-            return function pintar() {
-                const usados = campos.slice(1).filter(campo => campo.value);
-                boton.textContent = usados.length ? `Filtros (${usados.length})` : 'Filtros';
-                activos.replaceChildren(...usados.map(campo => {
-                    const item = document.createElement('button');
-                    item.type = 'button';
-                    item.className = 'filtro-activo';
-                    item.textContent = `${valorVisible(campo)} ×`;
-                    item.setAttribute('aria-label', `Quitar filtro ${etiqueta(campo)}: ${valorVisible(campo)}`);
-                    item.addEventListener('click', () => {
-                        campo.value = '';
-                        campo.dispatchEvent(new Event('change', { bubbles: true }));
-                    });
-                    return item;
-                }));
-                activos.hidden = !usados.length && !buscador.value;
-                const todos = document.createElement('button');
-                todos.type = 'button';
-                todos.className = 'filtro-ver-todos';
-                todos.textContent = 'Ver todos';
-                todos.addEventListener('click', limpiar);
-                activos.appendChild(todos);
+            const usados = campos.filter(campo => campo.value);
+            boton.textContent = usados.length ? `Filtros (${usados.length})` : 'Filtros';
+            activos.replaceChildren(...usados.map(campo => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'filtro-activo';
+                item.textContent = `${valorVisible(campo)} ×`;
+                item.setAttribute('aria-label', `Quitar filtro ${etiqueta(campo)}: ${valorVisible(campo)}`);
+                item.addEventListener('click', () => {
+                    campo.value = '';
+                    campo.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+                return item;
+            }));
+            activos.hidden = !usados.length && !buscador.value;
+            const todos = document.createElement('button');
+            todos.type = 'button';
+            todos.className = 'filtro-ver-todos';
+            todos.textContent = 'Ver todos';
+            todos.addEventListener('click', limpiar);
+            activos.appendChild(todos);
+        },
+        // Páginas con los filtros repartidos (Postulantes, Pacientes): en pantallas chicas los
+        // reúne en un panel debajo del buscador y en PC los devuelve a su lugar.
+        filtrosPagina({ buscador, grupos, campos, limpiar }) {
+            const boton = document.createElement('button');
+            boton.type = 'button';
+            boton.className = 'btn-secondary btn-filtros';
+            const panel = document.createElement('div');
+            panel.className = 'panel-filtros';
+            const activos = document.createElement('div');
+            activos.className = 'filtros-activos';
+            buscador.after(boton);
+            buscador.closest('.page-header').after(panel, activos);
+            const alternar = abierto => {
+                panel.classList.toggle('abierto', abierto);
+                boton.setAttribute('aria-expanded', String(abierto));
             };
+            alternar(false);
+            boton.addEventListener('click', () => alternar(!panel.classList.contains('abierto')));
+
+            const lugares = grupos.map(grupo => {
+                const marca = document.createComment('filtros');
+                grupo.before(marca);
+                return marca;
+            });
+            const movil = window.matchMedia('(max-width: 820px)'), textoPc = buscador.placeholder;
+            const ubicar = () => {
+                grupos.forEach((grupo, i) => movil.matches ? panel.appendChild(grupo) : lugares[i].after(grupo));
+                buscador.placeholder = movil.matches ? (buscador.dataset.textoMovil || textoPc) : textoPc;
+            };
+            movil.addEventListener('change', ubicar);
+            ubicar();
+            const etiqueta = campo => document.querySelector(`label[for="${campo.id}"]`)?.textContent.trim() || '';
+            return {
+                abrir: () => alternar(true),
+                pintar: () => Salus.pintarFiltros({ boton, activos, limpiar, buscador, campos, etiqueta })
+            };
+        },
+        // En pantallas chicas el formulario queda oculto detrás de un botón "+ Nuevo".
+        // Al cerrar vuelve al punto de la lista donde estaba la persona.
+        formularioMovil(seccion, texto, alAbrir = () => {}) {
+            const boton = document.createElement('button');
+            const movil = window.matchMedia('(max-width: 820px)');
+            let posicion = 0;
+            boton.type = 'button';
+            boton.className = 'btn-nuevo';
+            boton.textContent = texto;
+            seccion.classList.add('formulario-movil');
+            seccion.before(boton);
+            const panel = {
+                abrir() {
+                    if (!seccion.classList.contains('abierto')) posicion = window.scrollY;
+                    seccion.classList.add('abierto');
+                    boton.hidden = true;
+                    if (movil.matches) seccion.scrollIntoView({ block: 'start' });
+                },
+                cerrar() {
+                    if (!seccion.classList.contains('abierto')) return;
+                    seccion.classList.remove('abierto');
+                    boton.hidden = false;
+                    if (movil.matches) window.scrollTo(0, posicion);
+                }
+            };
+            boton.addEventListener('click', () => { panel.abrir(); alAbrir(); });
+            return panel;
         },
         // Copia el título de cada columna en sus celdas para que app.css pueda mostrar
         // las filas como tarjetas. Se repite sola cuando la tabla se vuelve a cargar.
         tablaMovil(tabla) {
             const etiquetar = () => {
                 const columnas = [...tabla.querySelectorAll('thead th')];
-                const principal = columnas.findIndex(th => !th.querySelector('input'));
+                const marcada = columnas.findIndex(th => 'principal' in th.dataset);
+                const principal = marcada >= 0 ? marcada : columnas.findIndex(th => !th.querySelector('input'));
                 [...tabla.tBodies].forEach(cuerpo => [...cuerpo.rows].forEach(fila => {
                     if (fila.cells.length !== columnas.length) return;
                     [...fila.cells].forEach((celda, i) => {
@@ -123,7 +196,7 @@
                 boton.setAttribute('aria-expanded', String(abierto));
             };
             boton.addEventListener('click', () => alternar(!caja.classList.contains('abierto')));
-            caja.addEventListener('click', evento => { if (evento.target.closest('.btn-print')) alternar(false); });
+            caja.addEventListener('click', evento => { if (evento.target.closest('button') && evento.target !== boton) alternar(false); });
             caja.classList.add('menu-impresion', 'con-menu');
             caja.prepend(boton);
             alternar(false);

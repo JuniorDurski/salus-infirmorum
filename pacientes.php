@@ -14,16 +14,18 @@ include 'menu.php';
 
 <div class="page-header">
     <div><span class="eyebrow"><?= $esModuloPostulantes ? 'Postulantes · Gestión' : 'Gestión clínica' ?></span><h1><?= $personaPluralTitulo ?></h1><p>Datos personales, procedencia e identificación de <?= $esModuloPostulantes ? 'postulantes' : 'pacientes' ?> en un solo lugar.</p></div>
-    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center">
-        <input id="filtroPacientes" type="search" placeholder="Buscar nombre, documento o código…" style="min-width:260px; width:auto">
+    <div class="acciones-pagina" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center">
+        <input id="filtroPacientes" type="search" data-texto-movil="Nombre, CI o código" placeholder="Buscar nombre, documento o código…" style="min-width:260px; width:auto">
+        <div class="menu-exportar" data-menu-impresion="Exportar">
         <button type="button" class="btn-secondary" onclick="exportarLista('xls')" title="Descargar en Excel los <?= $personaPlural ?> de la lista">Excel</button>
         <button type="button" class="btn-secondary" onclick="exportarLista('pdf')" title="Generar un PDF con los <?= $personaPlural ?> de la lista">PDF</button>
+        </div>
     </div>
 </div>
 
 <div class="<?= $puedeEditar ? 'grid-2' : 'grid' ?>">
 <?php if ($puedeEditar): ?>
-    <section class="card">
+    <section class="card" id="seccionFormulario">
         <div class="card-header"><div><h2>Datos del <?= $personaSingular ?></h2><p class="help-text">Los campos marcados son obligatorios.</p></div></div>
         <form id="frmPersona">
             <input type="hidden" name="id_paciente" id="id_paciente">
@@ -60,13 +62,14 @@ include 'menu.php';
     <section class="card">
         <div class="card-header" style="flex-wrap:wrap">
             <div><h2><?= $personaPluralTitulo ?> activos</h2><p class="help-text" id="resumen">Cargando registros…</p></div>
-            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center">
+            <div class="grupo-fecha" id="grupoFecha" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center">
+                <label class="solo-movil" for="filtroFecha">Fecha de alta</label>
                 <input id="filtroFecha" type="date" title="Fecha de alta" aria-label="Filtrar por fecha de alta" style="width:auto">
                 <button type="button" class="btn-secondary btn-small" onclick="filtroFecha.value=''; renderPacientes()">Todas las fechas</button>
             </div>
         </div>
-        <div class="table-wrap"><table class="data-table">
-            <thead><tr><th>ID / orden</th><th><?= $personaSingularTitulo ?></th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th>Rh</th><th>Acciones</th></tr></thead>
+        <div class="table-wrap"><table class="data-table tabla-movil">
+            <thead><tr><th>ID / orden</th><th data-principal><?= $personaSingularTitulo ?></th><th>Documento</th><th>Edad / sexo</th><th>Escuela</th><th>Rh</th><th>Acciones</th></tr></thead>
             <tbody id="tabla"><tr><td colspan="7" class="empty-state">Cargando…</td></tr></tbody>
         </table></div>
     </section>
@@ -80,6 +83,12 @@ const personaPlural = <?= json_encode($personaPlural, JSON_UNESCAPED_UNICODE) ?>
 const personaSingularTitulo = <?= json_encode($personaSingularTitulo, JSON_UNESCAPED_UNICODE) ?>;
 let pacientes = [], escuelas = [], paises = [];
 let pacientesVisibles = []; // lo que se ve en la tabla con los filtros aplicados
+// Pantallas chicas: filtros plegados y formulario detrás de "+ Nuevo".
+const filtrosPagina = Salus.filtrosPagina({
+    buscador: filtroPacientes, grupos: [grupoFecha], campos: [filtroFecha],
+    limpiar: () => { filtroPacientes.value=''; filtroFecha.value=''; renderPacientes(); }
+});
+const formularioMovil = puedeEditarPacientes ? Salus.formularioMovil(seccionFormulario, `+ Nuevo ${personaSingular}`, () => ci.focus()) : null;
 async function cargarCatalogos() {
     [escuelas, paises] = await Promise.all([
         Salus.json('backend/designacionesDAO.php?q=listar'), Salus.json('backend/referencialesDAO.php?q=paises')
@@ -104,6 +113,7 @@ function renderPacientes() {
     const datos=pacientes.filter(p=>(!fecha||p.fecha_alta===fecha)
         &&(!termino||`${p.nombre} ${p.ci} ${p.codigo_generado||''}`.toLowerCase().includes(termino)));
     pacientesVisibles=datos;
+    filtrosPagina.pintar();
     resumen.textContent=`${datos.length} de ${pacientes.length} ${personaPlural}`;
     tabla.innerHTML=datos.length?datos.map(p=>`<tr>
         <td><strong>${Number(p.id_paciente)}</strong><br><small title="Orden del día de alta">Orden ${Salus.escape(p.orden_dia)}</small></td>
@@ -120,7 +130,8 @@ function editar(id) {
     telefono.value=p.telefono||''; url_foto.value=p.url_foto||'';
     if(p.id_pais) id_pais.value=p.id_pais; else seleccionarParaguay();
     // Foto oculta por ahora: vista_foto.src=p.url_foto||''; vista_foto.hidden=!p.url_foto;
-    nombre.focus();
+    formularioMovil?.abrir();
+    nombre.focus({preventScroll:window.matchMedia('(max-width: 820px)').matches});
 }
 // Exporta a Excel o PDF exactamente los pacientes que se ven en la lista.
 function exportarLista(formato){
@@ -174,6 +185,7 @@ async function buscarCedula(){
     finally{btnBuscarCedula.disabled=false;}
 }
 function limpiar(){
+    formularioMovil?.cerrar();
     frmPersona.reset();id_paciente.value='';url_foto.value='';mensaje.textContent='';
     seleccionarParaguay();
     // Foto oculta por ahora: vista_foto.src='';vista_foto.hidden=true;
