@@ -23,10 +23,10 @@ include 'consultorio_scripts.php';
         <div class="agenda-vistas" role="group" aria-label="Vista del calendario">
             <button type="button" data-vista="mes">Mes</button><button type="button" data-vista="semana">Semana</button><button type="button" data-vista="dia">Día</button>
         </div>
+        <button type="button" class="btn-secondary btn-filtros" id="btnFiltros" aria-expanded="false" aria-controls="filtros">Filtros</button>
     </div>
     <div class="agenda-filtros" id="filtros">
         <div class="campo"><label for="irFecha">Ir a la fecha</label><input type="date" id="irFecha" required></div>
-        <button type="button" class="btn-secondary btn-filtros" id="btnFiltros" aria-expanded="false">Filtros</button>
         <div class="campo"><label for="filtroProfesional">Profesional</label><select id="filtroProfesional"></select></div>
         <div class="campo"><label for="filtroEspecialidad">Especialidad</label><select id="filtroEspecialidad"></select></div>
         <div class="campo"><label for="filtroEstado">Estado</label><select id="filtroEstado"></select></div>
@@ -90,7 +90,7 @@ async function cargar({ mantener = false } = {}) {
 }
 function pintarBarra() {
     const [desde, hasta] = periodo();
-    tituloPeriodo.textContent = vista === 'dia' ? Consultorio.fechaLarga(fecha)
+    tituloPeriodo.textContent = vista === 'dia' ? (esMovil() ? enTexto(fecha, { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, l => l.toUpperCase()) : Consultorio.fechaLarga(fecha))
         : vista === 'mes' ? enTexto(fecha, { month: 'long', year: 'numeric' }).replace(/^./, l => l.toUpperCase())
         : `${enTexto(desde, { day: 'numeric', month: desde.slice(0, 7) === hasta.slice(0, 7) ? undefined : 'short' })} al ${enTexto(hasta, { day: 'numeric', month: 'long', year: 'numeric' })}`;
     irFecha.value = fecha;
@@ -277,6 +277,8 @@ async function abrirDetalle(id) {
 /* ---------- Inicio ---------- */
 // En celular los filtros se despliegan con un botón, para que el calendario quede a la vista.
 btnFiltros.addEventListener('click', () => btnFiltros.setAttribute('aria-expanded', String(filtros.classList.toggle('abierto'))));
+// La semana no entra en un celular: si se achica la pantalla, pasa a la vista del día.
+window.matchMedia('(max-width: 820px)').addEventListener('change', () => ir(esMovil() && vista === 'semana' ? 'dia' : vista, fecha));
 btnHoy.addEventListener('click', () => ir(vista, hoy));
 btnAnterior.addEventListener('click', () => mover(-1));
 btnSiguiente.addEventListener('click', () => mover(1));
@@ -296,6 +298,7 @@ document.getElementById('btnNuevo')?.addEventListener('click', () => agendar(fec
         leyenda.innerHTML = datos.estados.filter(e => Number(e.activo)).map(e => Consultorio.estado(e.nombre, e.color)).join('');
         const p = new URLSearchParams(location.search);
         if (['mes', 'semana', 'dia'].includes(p.get('vista'))) vista = p.get('vista');
+        if (esMovil() && vista === 'semana') vista = 'dia';
         if (esFecha(p.get('fecha'))) fecha = p.get('fecha');
         [['profesional', filtroProfesional], ['especialidad', filtroEspecialidad], ['estado', filtroEstado]].forEach(([clave, campo]) => {
             if ([...campo.options].some(o => o.value === p.get(clave))) campo.value = p.get(clave);

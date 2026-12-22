@@ -816,22 +816,20 @@ table { border-collapse: collapse; }
     .modal-footer .btn-danger:first-child { margin-right: 0; }
     .modal-documento .modal-body { padding: 8px; }
     .marco-documento { height: 60vh; height: 60dvh; }
-    .agenda-navegar { flex-wrap: wrap; width: 100%; }
-    .agenda-navegar h2 { order: -1; flex: 1 1 100%; margin: 0 0 4px; font-size: 1.05rem; }
+    /* Agenda: fecha y flechas en una línea; Mes, Día y Filtros en otra. La semana no entra. */
+    .agenda-navegar { width: 100%; }
+    .agenda-navegar h2 { order: -1; flex: 1 1 0; min-width: 0; margin: 0; font-size: 1.05rem; }
     .agenda-navegar .icon-button { width: 44px; }
-    .agenda-navegar #btnHoy { flex: 1 1 auto; }
-    .agenda-vistas { width: 100%; }
+    .agenda-navegar #btnHoy, .agenda-vistas [data-vista="semana"] { display: none; }
+    .agenda-vistas { flex: 1 1 0; }
     .agenda-vistas button { flex: 1 1 0; }
     .datos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .agenda-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
     .agenda-filtros .campo > * { min-width: 0; }
-    .agenda-filtros:not(.abierto) .campo:not(:first-child) { display: none; }
-    .agenda-filtros .campo:last-child { grid-column: 1 / -1; }
+    .agenda-filtros:not(.abierto) { display: none; }
     .agenda-leyenda { gap: 4px 12px; }
     .agenda-leyenda .estado-cita { font-size: .78rem; }
-    /* La semana se desliza de costado dentro de su recuadro; el día entra entero. */
     .agenda-grilla { max-height: 70vh; max-height: 70dvh; overscroll-behavior: contain; }
-    .agenda-grilla:not(.un-dia) { grid-template-columns: 46px repeat(var(--dias), 118px); }
     /* En el mes solo entra la cantidad: al tocar el día se abre su detalle. */
     .agenda-celda { align-items: center; min-height: 58px; cursor: pointer; }
     .agenda-celda .cita-mes, .agenda-celda .agenda-mas { display: none; }

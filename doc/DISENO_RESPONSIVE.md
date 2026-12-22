@@ -155,10 +155,10 @@ Usar siempre la misma estructura; el tamaño en celular sale solo:
 
 ## 7. Calendario y pantalla completa
 
-- **Calendario** (`agendamiento.php`): la semana empieza en domingo. El mes muestra en celular la cantidad de consultas por día y al
-  tocar un día abre su vista diaria. La semana se desliza de costado dentro de su recuadro, como una
-  tabla técnica, con las horas fijas. En celular se entra en la vista del día y los filtros se
-  despliegan con un botón.
+- **Calendario** (`agendamiento.php`): la semana empieza en domingo. En celular hay solo Mes y Día (la
+  semana no entra) y se abre en el día. La fecha va en una línea con las flechas; Mes, Día y Filtros,
+  en la siguiente. "Ir a la fecha" está dentro de Filtros. El mes muestra la cantidad de consultas
+  por día y al tocar un día abre su vista diaria.
 - **Color de los estados:** lo elige la clínica, así que solo tiñe un punto o un borde
   (`--color-estado`, con `Consultorio.estado()`); el texto usa siempre los colores del tema.
 - **Pantalla completa** (`ficha_medica.php`): `$clasePagina = 'pantalla-completa'` antes de incluir
