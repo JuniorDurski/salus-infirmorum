@@ -518,6 +518,8 @@ table { border-collapse: collapse; }
 .con-foto { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
 .con-foto p { margin: 0; }
 .field-grid.compacta { align-items: start; gap: 0 15px; }
+/* Datos que no se pueden cambiar: se leen bien, pero se distinguen. */
+.field-grid.compacta .campo > :disabled, .field-grid.compacta .campo-con-boton :disabled, .modal-body > .campo > select:disabled { background: var(--surface-2); color: var(--text); opacity: 1; cursor: not-allowed; }
 .field-grid.compacta > [data-completo] { min-width: 0; }
 .modal .mensaje:empty { min-height: 0; margin: 0; }
 .modal-footer .btn-danger:first-child { margin-right: auto; }

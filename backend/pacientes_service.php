@@ -58,16 +58,20 @@ function normalizarDatosPaciente(mysqli $db, array $entrada): array
     ];
 }
 
-/** Datos de la lista de pacientes. El primer parámetro de la consulta es la fecha de hoy. */
-function sqlListaPacientes(): string
+/**
+ * Datos de la lista de pacientes. El primer parámetro de la consulta es la fecha de hoy.
+ * Con $soloProfesional, el próximo agendamiento es el que tenga con ese profesional.
+ */
+function sqlListaPacientes(?int $soloProfesional = null): string
 {
+    $propios = $soloProfesional === null ? '' : " AND a.id_profesional = {$soloProfesional}";
     return "SELECT p.id_paciente, p.nombre, p.documento, p.fecha_nacimiento, p.es_femenino, p.telefono,
                    p.grupo_sanguineo, p.activo,
                    (SELECT MAX(co.iniciada_en) FROM consultas co WHERE co.id_paciente = p.id_paciente) AS ultima_consulta,
                    (SELECT MIN(CONCAT(a.fecha, ' ', a.hora))
                       FROM agendamientos a INNER JOIN agendamiento_estados ae ON ae.id_estado = a.id_estado
                      WHERE a.id_paciente = p.id_paciente AND ae.codigo IN ('PENDIENTE', 'CONFIRMADO')
-                       AND a.fecha >= ?) AS proximo_agendamiento
+                       AND a.fecha >= ?{$propios}) AS proximo_agendamiento
             FROM pacientes p";
 }
 

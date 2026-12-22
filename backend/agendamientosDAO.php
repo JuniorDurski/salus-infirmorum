@@ -20,31 +20,36 @@ responderAccion(static function () use ($conexion): array {
         : requerirAutenticacion($conexion, $permiso, true);
     if (in_array($q, ['crear', 'editar', 'reagendar', 'cambiar_estado', 'entrada'], true)) validarCsrf();
     $soloPropios = soloAgendaPropia($identidad);
+    $idPropio = (int) $identidad['id_usuario'];
+    if ($soloPropios && in_array($q, ['crear', 'editar', 'reagendar', 'cambiar_estado', 'entrada'], true)) {
+        // Solo opera sobre lo suyo, y lo que guarda queda siempre a su nombre.
+        $idElegido = (int) ($_POST['id_agendamiento'] ?? 0);
+        if ($idElegido > 0) exigirAgendamientoPropio(obtenerAgendamiento($conexion, $idElegido), $idPropio);
+        $_POST['id_profesional'] = (string) $idPropio;
+    }
 
     switch ($q) {
         case 'catalogos':
             $profesionales = profesionalesConsultorio($conexion);
             if ($soloPropios) {
-                $propio = (int) $identidad['id_usuario'];
-                $profesionales = array_values(array_filter($profesionales, static fn(array $p): bool => (int) $p['id_profesional'] === $propio));
+                $profesionales = array_values(array_filter($profesionales, static fn(array $p): bool => (int) $p['id_profesional'] === $idPropio));
             }
             return [
                 'status' => 'ok',
                 'hoy' => date('Y-m-d'),
                 'duracion' => DURACION_AGENDAMIENTO,
+                'solo_propios' => $soloPropios,
                 'profesionales' => $profesionales,
                 'estados' => array_values(estadosAgendamiento($conexion)),
             ];
 
         case 'listar':
-            return ['status' => 'ok', 'agendamientos' => listarAgendamientos($conexion, $soloPropios ? (int) $identidad['id_usuario'] : null)];
+            return ['status' => 'ok', 'agendamientos' => listarAgendamientos($conexion, $soloPropios ? $idPropio : null)];
 
         case 'obtener':
         case 'historial':
             $agendamiento = obtenerAgendamiento($conexion, (int) ($_GET['id'] ?? 0));
-            if ($soloPropios && $agendamiento['id_profesional'] !== null && (int) $agendamiento['id_profesional'] !== (int) $identidad['id_usuario']) {
-                throw new ErrorConsultorio('El agendamiento corresponde a otro profesional.', 403);
-            }
+            if ($soloPropios) exigirAgendamientoPropio($agendamiento, $idPropio);
             return $q === 'obtener'
                 ? ['status' => 'ok', 'agendamiento' => $agendamiento + ['estados_posibles' => estadosPosibles($conexion, $agendamiento)]]
                 : ['status' => 'ok', 'movimientos' => movimientosAgendamiento($conexion, (int) $agendamiento['id_agendamiento'])];
@@ -52,7 +57,9 @@ responderAccion(static function () use ($conexion): array {
         case 'hoy':
             $idPaciente = (int) ($_GET['id_paciente'] ?? 0);
             exigirPacienteActivo($conexion, $idPaciente);
-            return ['status' => 'ok', 'agendamientos' => agendamientosDeHoy($conexion, $idPaciente)];
+            $deHoy = agendamientosDeHoy($conexion, $idPaciente);
+            if ($soloPropios) $deHoy = array_values(array_filter($deHoy, static fn(array $a): bool => (int) $a['id_profesional'] === $idPropio));
+            return ['status' => 'ok', 'agendamientos' => $deHoy];
 
         case 'entrada':
             $resultado = registrarEntrada($conexion);
@@ -69,13 +76,12 @@ responderAccion(static function () use ($conexion): array {
     return ['status' => 'ok', 'agendamiento' => obtenerAgendamiento($conexion, $id)];
 });
 
-/** Un profesional sin tareas administrativas ve solamente su agenda y lo que no tiene profesional. */
-function soloAgendaPropia(array $identidad): bool
+/** Responde lo mismo si es de otro profesional o si no tiene ninguno. */
+function exigirAgendamientoPropio(array $agendamiento, int $idPropio): void
 {
-    foreach (['agendamientos.editar', 'agendamientos.entrada', 'consultorio.ver_todos'] as $permiso) {
-        if (tienePermiso($identidad, $permiso)) return false;
+    if ((int) $agendamiento['id_profesional'] !== $idPropio) {
+        throw new ErrorConsultorio('El agendamiento no está en su agenda.', 403);
     }
-    return tienePermiso($identidad, 'consultorio.atender');
 }
 
 function listarAgendamientos(mysqli $db, ?int $soloProfesional): array
@@ -88,10 +94,10 @@ function listarAgendamientos(mysqli $db, ?int $soloProfesional): array
     $condiciones = ['a.fecha BETWEEN ? AND ?'];
     $parametros = [$desde, $hasta];
     $idProfesional = $soloProfesional ?? (int) ($_GET['profesional'] ?? 0);
-    if (($_GET['profesional'] ?? '') === 'ninguno') {
+    if ($soloProfesional === null && ($_GET['profesional'] ?? '') === 'ninguno') {
         $condiciones[] = 'a.id_profesional IS NULL';
     } elseif ($idProfesional > 0) {
-        $condiciones[] = $soloProfesional === null ? 'a.id_profesional = ?' : '(a.id_profesional = ? OR a.id_profesional IS NULL)';
+        $condiciones[] = 'a.id_profesional = ?';
         $parametros[] = $idProfesional;
     }
     if ((int) ($_GET['especialidad'] ?? 0) > 0) {

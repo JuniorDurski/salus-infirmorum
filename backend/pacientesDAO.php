@@ -9,6 +9,8 @@ require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/seguridad.php';
 require_once __DIR__ . '/consultorio_comun.php';
 require_once __DIR__ . '/pacientes_service.php';
+require_once __DIR__ . '/agendamientos_service.php';
+require_once __DIR__ . '/cedulas_service.php';
 
 /** Del más reciente al más antiguo, en la lista, el buscador y la exportación. */
 const ORDEN_PACIENTES = 'p.creado_en DESC, p.id_paciente DESC';
@@ -16,11 +18,18 @@ const ORDEN_PACIENTES = 'p.creado_en DESC, p.id_paciente DESC';
 responderAccion(static function () use ($conexion): array {
     $q = $_GET['q'] ?? '';
     $esLectura = in_array($q, ['listar', 'ids', 'obtener', 'buscar'], true);
-    $identidad = requerirAutenticacion($conexion, $esLectura ? 'pacientes.ver' : 'pacientes.editar', true);
+    // Quien agenda puede crear un paciente, pero no editarlo; quien solo consulta no exporta.
+    $esAlta = $q === 'guardar' && (int) ($_POST['id_paciente'] ?? 0) === 0;
+    $identidad = requerirAlgunPermiso($conexion, match (true) {
+        $q === 'ids' => ['pacientes.ver'],
+        $esLectura => ['pacientes.ver', 'consultorio.pacientes'],
+        $esAlta => ['pacientes.editar', 'pacientes.crear'],
+        default => ['pacientes.editar'],
+    }, true);
     if (!$esLectura) validarCsrf();
 
     return match ($q) {
-        'listar' => listarPacientesConsultorio($conexion),
+        'listar' => listarPacientesConsultorio($conexion, $identidad),
         // Todos los que cumplen los filtros, para exportar sin depender de la página.
         'ids' => ['status' => 'ok', 'ids' => array_map('intval', array_column(
             consultarFilas($conexion, 'SELECT p.id_paciente FROM pacientes p WHERE ' . filtroPacientes()[0] . ' ORDER BY ' . ORDEN_PACIENTES, filtroPacientes()[1]),
@@ -65,7 +74,7 @@ function palabrasBusqueda(string $texto): array
     return array_slice(preg_split('/\s+/u', $texto, -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 6);
 }
 
-function listarPacientesConsultorio(mysqli $db): array
+function listarPacientesConsultorio(mysqli $db, array $identidad): array
 {
     [$condicion, $parametros] = filtroPacientes();
     $porPagina = min(100, max(10, (int) ($_GET['por_pagina'] ?? 25)));
@@ -76,7 +85,7 @@ function listarPacientesConsultorio(mysqli $db): array
 
     $filas = consultarFilas(
         $db,
-        sqlListaPacientes() . " WHERE {$condicion} ORDER BY " . ORDEN_PACIENTES . " LIMIT {$porPagina} OFFSET {$desde}",
+        sqlListaPacientes(soloAgendaPropia($identidad) ? (int) $identidad['id_usuario'] : null) . " WHERE {$condicion} ORDER BY " . ORDEN_PACIENTES . " LIMIT {$porPagina} OFFSET {$desde}",
         [date('Y-m-d'), ...$parametros]
     );
     foreach ($filas as &$fila) $fila['edad'] = edadEnTexto($fila['fecha_nacimiento']);
@@ -122,9 +131,35 @@ function buscarPacientesConsultorio(mysqli $db): array
     return $filas;
 }
 
+/**
+ * Los datos básicos de quien ya figura en el sistema o en el padrón no se cambian: se usan los
+ * que están guardados, sin importar lo que llegue. Solo los corrige un administrador.
+ */
+function fijarDatosBasicos(mysqli $db, int $id): void
+{
+    if ($id > 0) {
+        $actual = datosAuditoriaPaciente($db, $id) ?? throw new ErrorConsultorio('El paciente no existe.', 404);
+        foreach (['nombre', 'documento', 'fecha_nacimiento', 'es_femenino', 'id_pais'] as $campo) $_POST[$campo] = (string) $actual[$campo];
+        return;
+    }
+    try {
+        $persona = personaDelPadron((string) ($_POST['documento'] ?? ''));
+    } catch (PadronNoDisponible) {
+        return; // Sin padrón se carga a mano.
+    }
+    if ($persona === null) return;
+    $delPadron = [
+        'nombre' => $persona['nombre'], 'fecha_nacimiento' => $persona['fecha_nacimiento'],
+        'es_femenino' => $persona['sexo'] === 'F' ? '1' : '0', 'id_pais' => '', // Vacío es Paraguay.
+    ];
+    foreach ($persona['bloqueados'] as $campo) $_POST[$campo] = $delPadron[$campo];
+    $_POST['documento'] = $persona['cedula'];
+}
+
 function guardarPacienteConsultorio(mysqli $db, array $identidad): array
 {
     $id = (int) ($_POST['id_paciente'] ?? 0);
+    if (!tienePermiso($identidad, 'pacientes.datos_basicos')) fijarDatosBasicos($db, $id);
     // Un teléfono cargado antes con otro formato no impide corregir los demás datos.
     $telefono = trim((string) ($_POST['telefono'] ?? ''));
     if ($telefono !== '' && $telefono !== (datosAuditoriaPaciente($db, $id)['telefono'] ?? '')) $_POST['telefono'] = exigirCelular($telefono);

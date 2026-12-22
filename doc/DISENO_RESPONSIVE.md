@@ -149,6 +149,10 @@ Usar siempre la misma estructura; el tamaño en celular sale solo:
   `Consultorio.crearVentana()`: arma esta misma estructura, bloquea los botones mientras guarda,
   muestra los errores y avisa si hay datos sin guardar. Los datos de solo lectura van con
   `Consultorio.listaDatos()`, en dos columnas en celular.
+- **Botones de guardar:** dicen solo "Guardar". Si la ventana además registra la entrada, ese botón va
+  entre Cancelar y Guardar, y en celular dice "Entrada" (`solo-pc` / `solo-movil`).
+- **Elegir un paciente:** `selectorPaciente()` busca en los pacientes y, si es una cédula que no está,
+  en el padrón. No repetir la cédula en otro campo: figura en el recuadro del paciente elegido.
 - **Celular:** usar `campoTelefono()` de `consultorio.js`: lista de prefijos (sale de `paises` y
   arranca en +595) y número. Se guarda como `+595981123456`.
 - **Lista larga para elegir:** `Consultorio.listaConBuscador()` en lugar de un `<select>`: se escribe

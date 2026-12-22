@@ -30,6 +30,12 @@ const TRANSICIONES_CONSULTORIO = [
 /** Estados en los que el agendamiento ocupa el horario del profesional. */
 const ESTADOS_QUE_OCUPAN = "'PENDIENTE', 'CONFIRMADO', 'ATENDIENDO'";
 
+/** Sin permiso para la agenda de todos, cada persona ve y agenda solamente lo suyo. */
+function soloAgendaPropia(array $identidad): bool
+{
+    return !tienePermiso($identidad, 'agendamientos.todos');
+}
+
 function estadosAgendamiento(mysqli $db): array
 {
     $estados = [];
@@ -383,11 +389,14 @@ function registrarEntrada(mysqli $db): array
     $idAgendamiento = (int) ($_POST['id_agendamiento'] ?? 0);
     $idProfesional = profesionalRecibido($db);
     $observaciones = textoLimitado($_POST['observaciones'] ?? '', 500, 'Observaciones') ?: null;
+    // Desde la ventana de agendamiento llega también el celular.
+    $celular = isset($_POST['telefono']) ? exigirCelular($_POST['telefono']) : null;
     $hoy = date('Y-m-d');
 
-    return enTransaccion($db, static function () use ($db, $idPaciente, $idAgendamiento, $idProfesional, $observaciones, $hoy): array {
+    return enTransaccion($db, static function () use ($db, $idPaciente, $idAgendamiento, $idProfesional, $observaciones, $celular, $hoy): array {
         bloquearAgenda($db, $idProfesional, $idPaciente);
         exigirPacienteActivo($db, $idPaciente);
+        if ($celular !== null) actualizarCelularPaciente($db, $idPaciente, $celular);
         if ($idAgendamiento === 0) {
             $idAgendamiento = (int) (agendamientoVigenteDelDia($db, $idPaciente, $idProfesional, $hoy)['id_agendamiento'] ?? 0);
         }

@@ -6,7 +6,7 @@ require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/seguridad.php';
 require_once __DIR__ . '/pacientes_service.php';
 
-requerirAlgunPermiso($conexion, ['pacientes.ver', 'historial_medico.ver'], true);
+requerirAlgunPermiso($conexion, ['pacientes.ver', 'consultorio.pacientes', 'historial_medico.ver'], true);
 $paciente = consultarFila($conexion, 'SELECT url_foto FROM pacientes WHERE id_paciente = ?', [(int) ($_GET['id'] ?? 0)]);
 $archivo = archivoFotoPaciente($paciente['url_foto'] ?? null);
 if ($archivo === null) {

@@ -7,7 +7,7 @@
 
 $permisosConsultorio = [];
 foreach ([
-    'pacientes.editar', 'agendamientos.ver', 'agendamientos.editar', 'agendamientos.entrada', 'historial_medico.ver',
+    'pacientes.editar', 'pacientes.crear', 'pacientes.datos_basicos', 'agendamientos.ver', 'agendamientos.editar', 'agendamientos.entrada', 'historial_medico.ver',
     'consultorio.atender', 'consultorio.ver_todos', 'consultorio.rectificar', 'consultorio.recetas.fecha',
 ] as $permisoConsultorio) {
     $permisosConsultorio[$permisoConsultorio] = tienePermiso($usuarioAutenticado, $permisoConsultorio);

@@ -1,6 +1,7 @@
 <?php
 include 'conexion.php';
-$usuarioAutenticado = requerirAutenticacion($conexion, 'pacientes.ver');
+$usuarioAutenticado = requerirAlgunPermiso($conexion, ['pacientes.ver', 'consultorio.pacientes']);
+$puedeExportar = tienePermiso($usuarioAutenticado, 'pacientes.ver');
 $puedeEditar = tienePermiso($usuarioAutenticado, 'pacientes.editar');
 $tituloPagina = 'Pacientes';
 include 'menu.php';
@@ -11,10 +12,10 @@ include 'consultorio_scripts.php';
     <div><span class="eyebrow">Consultorio</span><h1>Pacientes</h1><p>Datos, historial médico, entradas y agendamientos.</p></div>
     <div class="acciones-pagina">
         <input id="filtroPacientes" type="search" data-texto-movil="Nombre, CI o celular" placeholder="Buscar nombre, documento o celular…">
-        <div class="menu-exportar" data-menu-impresion="Exportar">
+        <?php if ($puedeExportar): ?><div class="menu-exportar" data-menu-impresion="Exportar">
             <button type="button" class="btn-secondary" onclick="exportarLista('xls', this)" title="Descargar en Excel los pacientes que cumplen los filtros">Excel</button>
             <button type="button" class="btn-secondary" onclick="exportarLista('pdf', this)" title="Generar un PDF con los pacientes que cumplen los filtros">PDF</button>
-        </div>
+        </div><?php endif; ?>
         <?php if ($puedeEditar): ?><button type="button" class="boton-principal" onclick="Consultorio.abrirPaciente({ alGuardar: () => cargar(1) })">+ Nuevo paciente</button><?php endif; ?>
     </div>
 </div>

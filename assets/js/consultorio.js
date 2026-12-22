@@ -50,6 +50,12 @@
     const opcionesProfesionales = (lista, vacio = 'Seleccione') => `<option value="">${vacio}</option>` + lista.map(p =>
         `<option value="${Number(p.id_profesional)}">${escapar(`${p.titulo_abreviatura || ''} ${p.nombre}`.trim())}${p.especialidad ? ` · ${escapar(p.especialidad)}` : ''}</option>`).join('');
 
+    /** Quien maneja solo su agenda queda elegido y no puede cambiarlo. */
+    function llenarProfesionales(lista, datos) {
+        lista.innerHTML = datos.solo_propios ? opcionesProfesionales(datos.profesionales).replace(/^<option.*?<\/option>/, '') : opcionesProfesionales(datos.profesionales, SIN_ASIGNAR);
+        lista.disabled = datos.solo_propios;
+    }
+
     /* ---------- Ventanas ---------- */
 
     let numeroVentana = 0;
@@ -115,12 +121,14 @@
         dialogo.addEventListener('click', evento => { if (evento.target.closest('[data-cerrar]')) intentarCerrar(evento); });
         if (alEnviar) {
             const formulario = dialogo.querySelector('form');
-            formulario.addEventListener('submit', evento => {
-                evento.preventDefault();
+            const enviar = accion => {
                 const invalido = [...formulario.elements].find(campo => campo.willValidate && !campo.checkValidity() && campo.offsetParent);
                 if (invalido) { ventana.avisar(mensajeInvalido(invalido)); invalido.focus(); return; }
-                ventana.ocupar(() => alEnviar(evento.submitter));
-            });
+                ventana.ocupar(() => alEnviar(accion));
+            };
+            formulario.addEventListener('submit', evento => { evento.preventDefault(); enviar(''); });
+            // Un botón data-accion guarda igual que Enter, y además avisa qué se pidió.
+            dialogo.querySelectorAll('[data-accion]').forEach(b => b.addEventListener('click', () => enviar(b.dataset.accion)));
         }
         return ventana;
     }
@@ -130,6 +138,7 @@
     }
     const campo = (ref, etiqueta, control, ayuda = '', clase = '') =>
         `<div class="campo ${clase}" data-campo="${ref}"><label>${etiqueta}</label>${control}${ayuda ? `<small>${ayuda}</small>` : ''}</div>`;
+    const textoEntrada = '<span class="solo-pc">Registrar entrada</span><span class="solo-movil">Entrada</span>';
     const botonCancelar = '<button type="button" class="btn-secondary" data-cerrar>Cancelar</button>';
 
     /** Pide un texto (por ejemplo, un motivo). Devuelve null si se cancela. */
@@ -245,8 +254,8 @@
     const PREFIJO = '+595';
     let paises = null;
     const cargarPaises = async () => { paises ??= await pedir('backend/referencialesDAO.php?q=paises'); };
-    const campoTelefono = etiqueta => campo('telefono', etiqueta, `<div class="campo-telefono"><select aria-label="Prefijo del país"></select>
-        <input type="tel" data-control maxlength="20" placeholder="981 123 456"></div>`);
+    const campoTelefono = (etiqueta, clase = '') => campo('telefono', etiqueta, `<div class="campo-telefono"><select aria-label="Prefijo del país"></select>
+        <input type="tel" data-control maxlength="20" placeholder="981 123 456"></div>`, '', clase);
     /** Muestra un número guardado (+595981123456) separado en prefijo y número. */
     function ponerTelefono(entrada, valor) {
         const lista = entrada.previousElementSibling, numero = String(valor || '');
@@ -277,16 +286,20 @@
     /**
      * Alta, edición o vista de un paciente. rapido: solo lo indispensable, para crearlo sin
      * salir de otra ventana, y con el celular obligatorio. alGuardar recibe el paciente guardado (o el ya existente elegido).
+     * Los datos básicos se cargan a mano solo si la persona no figura en el sistema ni en el padrón;
+     * un administrador siempre puede cambiarlos. El servidor aplica la misma regla.
      */
     async function abrirPaciente({ id = 0, rapido = false, inicial = {}, alGuardar = () => {} } = {}) {
         ventanaPaciente ??= crearVentanaPaciente();
         const { refs } = ventanaPaciente;
-        const trabajo = trabajoPaciente = { id: Number(id), rapido, alGuardar, foto: null };
+        const trabajo = trabajoPaciente = { id: Number(id), rapido, alGuardar, foto: null, consultada: null };
         ventanaPaciente.dialogo.querySelector('form').reset();
         ventanaPaciente.dialogo.querySelectorAll('[data-completo]').forEach(caja => { caja.hidden = rapido; });
         refs.antetitulo.textContent = id ? 'Editar paciente' : 'Nuevo paciente';
         refs.titulo.textContent = 'Datos del paciente';
         refs.usarExistente.hidden = true;
+        refs.entrada.hidden = rapido || !permisos['agendamientos.entrada'];
+        bloquearBasicos(BASICOS);
         refs.documento.value = inicial.documento || ''; refs.nombre.value = inicial.nombre || '';
         refs.telefono.required = rapido;
         refs.telefono.closest('.campo').querySelector('label').textContent = rapido ? 'Celular *' : 'Celular';
@@ -322,10 +335,19 @@
                 <div data-completo>${campo('id_pais', 'País', '<select></select>')}</div>
                 <div data-completo class="full">${campo('foto', 'Foto', '<div class="campo-foto"><img class="foto-paciente" data-ref="fotoVista" alt="Foto del paciente" hidden><input type="file" accept="image/jpeg,image/png,image/webp"><button type="button" class="btn-secondary btn-small" data-ref="quitarFoto" hidden>Quitar foto</button></div>', 'Opcional. JPG, PNG o WEBP.')}</div>
             </div>`,
-            pie: `<button type="button" class="btn-secondary" data-ref="usarExistente" hidden>Usar el paciente existente</button>${botonCancelar}<button type="submit">Guardar paciente</button>`,
+            pie: `<button type="button" class="btn-secondary" data-ref="usarExistente" hidden>Usar el paciente existente</button>${botonCancelar}<button type="button" class="btn-secondary" data-ref="entrada" data-accion="entrada">${textoEntrada}</button><button type="submit">Guardar</button>`,
             alEnviar: guardarPaciente
         });
         ventana.refs.buscar.addEventListener('click', buscarCedula);
+        // Otra cédula es otra persona: se descarta lo que había traído la búsqueda anterior.
+        ventana.refs.documento.addEventListener('input', () => {
+            if (trabajoPaciente.id || trabajoPaciente.consultada === null || trabajoPaciente.consultada === ventana.refs.documento.value.trim()) return;
+            trabajoPaciente.consultada = null; ventana.avisar(''); ventana.refs.usarExistente.hidden = true;
+            if (corrigeBasicos) return;
+            ['nombre', 'fecha_nacimiento', 'es_femenino'].forEach(c => { ventana.refs[c].value = ''; });
+            bloquearBasicos(BASICOS);
+        });
+        ventana.refs.documento.addEventListener('change', () => { if (!corrigeBasicos && !trabajoPaciente.id && ventana.refs.documento.value.trim() && trabajoPaciente.consultada === null) buscarCedula(); });
         ventana.refs.documento.addEventListener('keydown', evento => { if (evento.key === 'Enter') { evento.preventDefault(); buscarCedula(); } });
         ventana.hayCambios = () => trabajoPaciente.foto !== null || JSON.stringify(leerPaciente()) !== pacienteInicial;
         ventana.refs.foto.addEventListener('change', async evento => {
@@ -341,6 +363,13 @@
         });
         ventana.refs.quitarFoto.addEventListener('click', () => { trabajoPaciente.foto = 'quitar'; ventana.refs.foto.value = ''; pintarFoto(null); });
         return ventana;
+    }
+    const BASICOS = ['nombre', 'fecha_nacimiento', 'es_femenino', 'id_pais'], corrigeBasicos = permisos['pacientes.datos_basicos'];
+    /** Bloquea los campos indicados y habilita los demás. */
+    function bloquearBasicos(campos) {
+        ['documento', ...BASICOS].forEach(c => { ventanaPaciente.refs[c].disabled = !corrigeBasicos && campos.includes(c); });
+        ventanaPaciente.refs.buscar.hidden = ventanaPaciente.refs.documento.disabled;
+        ventanaPaciente.refs.nombre.placeholder = ventanaPaciente.refs.nombre.disabled ? 'Busque primero la cédula' : '';
     }
     function pintarFoto(direccion) {
         const { fotoVista, quitarFoto } = ventanaPaciente.refs;
@@ -371,11 +400,15 @@
         ponerTelefono(ventanaPaciente.refs.telefono, paciente.telefono);
         pintarFoto(paciente.foto);
         trabajoPaciente.id = Number(paciente.id_paciente);
+        bloquearBasicos(['documento', ...BASICOS]);
+        ventanaPaciente.refs.entrada.hidden ||= !Number(paciente.activo);
         ventanaPaciente.refs.antetitulo.textContent = 'Editar paciente';
         ventanaPaciente.refs.titulo.textContent = paciente.nombre;
     }
-    async function guardarPaciente() {
-        const { refs } = ventanaPaciente, datos = leerPaciente();
+    async function guardarPaciente(accion) {
+        const { refs } = ventanaPaciente;
+        if (!corrigeBasicos && !trabajoPaciente.id && trabajoPaciente.consultada === null) { await buscarCedula(); return; }
+        const datos = leerPaciente();
         if (trabajoPaciente.rapido) datos.id_pais = ''; // Vacío es Paraguay.
         refs.usarExistente.hidden = true;
         let respuesta;
@@ -389,7 +422,9 @@
         if (trabajoPaciente.foto instanceof Blob) await subirFoto(respuesta.paciente.id_paciente, trabajoPaciente.foto).catch(error => { falla = error.message; });
         if (falla) Salus.toast(`El paciente se guardó, pero la foto no: ${falla}`, 'warn'); else Salus.toast('Paciente guardado.');
         ventanaPaciente.cerrar();
-        trabajoPaciente.alGuardar(respuesta.paciente);
+        const { alGuardar } = trabajoPaciente;
+        alGuardar(respuesta.paciente);
+        if (accion === 'entrada') await abrirEntrada({ paciente: respuesta.paciente, alGuardar });
     }
     function ofrecerExistente(id) {
         const { usarExistente } = ventanaPaciente.refs;
@@ -413,12 +448,19 @@
     async function buscarCedula() {
         const trabajo = trabajoPaciente, { refs } = ventanaPaciente, cedula = refs.documento.value.trim();
         if (!cedula) { ventanaPaciente.avisar('Ingrese un número de cédula.'); return; }
+        if (refs.buscar.disabled) return; // Ya se está buscando.
         refs.buscar.disabled = true; ventanaPaciente.avisar(''); refs.usarExistente.hidden = true;
         try {
             const r = await pedir(`backend/cedulasDAO.php?q=buscar&cedula=${encodeURIComponent(cedula)}`);
             // Mientras se buscaba, se cerró la ventana o se cambió la cédula.
             if (trabajo !== trabajoPaciente || refs.documento.value.trim() !== cedula) return;
-            if (!r.encontrado) { ventanaPaciente.avisar('No se encontró la cédula. Cargue los datos a mano.'); return; }
+            trabajo.consultada = cedula;
+            if (!r.encontrado) {
+                bloquearBasicos([]);
+                ventanaPaciente.avisar('No se encontró la cédula. Cargue los datos a mano.');
+                refs[refs.nombre.value ? 'fecha_nacimiento' : 'nombre'].focus();
+                return;
+            }
             if (r.fuente === 'sistema') {
                 if (r.id_paciente === trabajoPaciente.id) return;
                 if (r.activo && !trabajoPaciente.id && !trabajoPaciente.rapido) {
@@ -430,6 +472,7 @@
                 if (r.activo && !trabajoPaciente.id) ofrecerExistente(r.id_paciente);
                 return;
             }
+            bloquearBasicos(r.bloqueados);
             if (r.nombre) refs.nombre.value = r.nombre;
             if (r.fecha_nacimiento) refs.fecha_nacimiento.value = r.fecha_nacimiento;
             if (r.sexo) refs.es_femenino.value = r.sexo === 'F' ? '1' : '0';
@@ -438,7 +481,12 @@
             else if (r.origen && r.origen !== 'principal') ventanaPaciente.avisar('Los datos figuran como familiar de otra persona: revíselos.');
             // Lleva a lo primero que falte completar.
             ['nombre', 'fecha_nacimiento', 'es_femenino', 'telefono'].map(c => refs[c]).find(c => !c.value)?.focus();
-        } catch (error) { ventanaPaciente.avisar(error.message); }
+        } catch (error) {
+            ventanaPaciente.avisar(error.message);
+            if (trabajo !== trabajoPaciente || error.datos?.codigo !== 'PADRON_NO_DISPONIBLE') return;
+            trabajo.consultada = cedula; bloquearBasicos([]);
+            ventanaPaciente.avisar(`${error.message} Cargue los datos a mano.`);
+        }
         finally { refs.buscar.disabled = false; }
     }
 
@@ -535,11 +583,14 @@
 
     /* ---------- Selector de paciente ---------- */
 
-    /** Buscador con resultados y alta rápida. Devuelve {elegir, valor}. */
+    /**
+     * Buscador con resultados y alta rápida. Una cédula que no es de ningún paciente se busca en el
+     * padrón: al elegirla queda como paciente nuevo (sin id_paciente), que se crea al guardar.
+     */
     function selectorPaciente(caja, alCambiar = () => {}) {
         caja.classList.add('selector-paciente');
         caja.innerHTML = `<div class="campo"><label for="buscarPacienteAgenda">Paciente *</label>
-            <input type="search" id="buscarPacienteAgenda" placeholder="Nombre o documento" autocomplete="off"></div>
+            <input type="search" id="buscarPacienteAgenda" placeholder="Nombre o cédula" autocomplete="off"></div>
             <div class="opciones-paciente" role="listbox" aria-label="Pacientes encontrados" hidden></div>
             <div class="paciente-elegido" hidden></div>`;
         const buscador = caja.querySelector('input'), opciones = caja.querySelector('.opciones-paciente'), elegido = caja.querySelector('.paciente-elegido');
@@ -548,7 +599,7 @@
             valor = paciente;
             caja.querySelector('.campo').hidden = Boolean(paciente); opciones.hidden = true; elegido.hidden = !paciente;
             if (paciente) {
-                elegido.innerHTML = `<div><strong>${escapar(paciente.nombre)}</strong><small>${escapar([paciente.edad, sexo(paciente)].filter(Boolean).join(' · '))}</small></div>
+                elegido.innerHTML = `<div><strong>${escapar(paciente.nombre)}</strong><small>${escapar([Salus.cedula(paciente.documento), paciente.edad, sexo(paciente), paciente.id_paciente ? '' : 'Paciente nuevo'].filter(Boolean).join(' · '))}</small></div>
                     ${fijo ? '' : '<button type="button" class="btn-secondary btn-small">Cambiar</button>'}`;
                 elegido.querySelector('button')?.addEventListener('click', () => { elegir(null); buscador.focus(); });
             } else { buscador.value = ''; }
@@ -557,9 +608,17 @@
         const buscar = async () => {
             const texto = buscador.value.trim(), actual = ++pedido;
             if (texto.length < 2) { opciones.hidden = true; return; }
-            let pacientes = [], falla = '';
-            try { ({ pacientes } = await pedir(`backend/pacientesDAO.php?q=buscar&texto=${encodeURIComponent(texto)}`)); }
-            catch (error) { falla = error.message; }
+            const esDocumento = /^[\d.\s]+$/.test(texto), cedula = esDocumento ? texto.replace(/\D/g, '').replace(/^0+/, '') : '';
+            const puedeCrear = permisos['pacientes.editar'] || permisos['pacientes.crear'];
+            let pacientes = [], falla = '', persona = null;
+            try {
+                ({ pacientes } = await pedir(`backend/pacientesDAO.php?q=buscar&texto=${encodeURIComponent(cedula || texto)}`));
+                const yaEsta = pacientes.some(p => String(p.documento).replace(/\D/g, '') === cedula);
+                if (puedeCrear && cedula.length >= 5 && !yaEsta && actual === pedido) {
+                    // Sin padrón se puede crear a mano.
+                    persona = await pedir(`backend/cedulasDAO.php?q=buscar&cedula=${cedula}`).catch(() => null);
+                }
+            } catch (error) { falla = error.message; }
             if (actual !== pedido) return; // Ya hay una búsqueda más nueva.
             opciones.replaceChildren(...pacientes.map(p => {
                 const boton = document.createElement('button');
@@ -568,13 +627,23 @@
                 boton.addEventListener('click', () => elegir(p));
                 return boton;
             }));
-            if (falla || !pacientes.length) opciones.insertAdjacentHTML('beforeend', `<p class="help-text">${escapar(falla || 'No se encontraron pacientes.')}</p>`);
-            if (permisos['pacientes.editar']) {
+            const inactivo = persona?.fuente === 'sistema', delPadron = persona?.fuente === 'padron';
+            if (delPadron) {
+                const boton = document.createElement('button'), nueva = { documento: persona.cedula, nombre: persona.nombre, edad: persona.edad, fecha_nacimiento: persona.fecha_nacimiento, es_femenino: persona.sexo === 'F' ? 1 : 0 };
+                const completa = persona.nombre && persona.fecha_nacimiento && persona.sexo && persona.origen === 'principal';
+                boton.type = 'button'; boton.className = 'opcion-paciente'; boton.setAttribute('role', 'option');
+                boton.innerHTML = `<strong>${escapar(persona.nombre || 'Sin nombre')}</strong><small>${escapar([Salus.cedula(persona.cedula), persona.edad, completa ? sexo(nueva) : 'faltan datos', 'Paciente nuevo'].filter(Boolean).join(' · '))}</small>`;
+                // Si al padrón le falta algún dato, se completa en la ventana del paciente.
+                boton.addEventListener('click', () => completa ? elegir(nueva) : abrirPaciente({ rapido: true, inicial: { documento: persona.cedula }, alGuardar: p => elegir(p) }));
+                opciones.appendChild(boton);
+            }
+            const aviso = falla || (inactivo ? `${persona.nombre} está registrado, pero desactivado. Debe activarse desde Pacientes.` : !pacientes.length && !delPadron ? 'No se encontraron pacientes.' : '');
+            if (aviso) opciones.insertAdjacentHTML('beforeend', `<p class="help-text">${escapar(aviso)}</p>`);
+            if (puedeCrear && !falla && !inactivo && !delPadron && !pacientes.some(p => cedula && String(p.documento).replace(/\D/g, '') === cedula)) {
                 const nuevo = document.createElement('button');
                 nuevo.type = 'button'; nuevo.className = 'opcion-paciente nueva'; nuevo.textContent = '+ Crear un paciente nuevo';
                 nuevo.addEventListener('click', () => {
-                    const esDocumento = /^[\d.]+$/.test(texto);
-                    abrirPaciente({ rapido: true, inicial: esDocumento ? { documento: texto.replace(/\./g, '') } : { nombre: texto.toLocaleUpperCase('es') }, alGuardar: p => elegir(p) });
+                    abrirPaciente({ rapido: true, inicial: esDocumento ? { documento: cedula } : { nombre: texto.toLocaleUpperCase('es') }, alGuardar: p => elegir(p) });
                 });
                 opciones.appendChild(nuevo);
             }
@@ -590,8 +659,8 @@
     const SIN_ASIGNAR = 'Sin asignar: lo toma quien lo atienda';
     let ventanaAgenda = null, trabajoAgenda = null, pacienteAgenda = null;
     const TEXTOS_AGENDA = {
-        crear: ['Nuevo agendamiento', 'Registrar agendamiento', 'Agendar'],
-        editar: ['Agendamiento', 'Editar agendamiento', 'Guardar cambios'],
+        crear: ['Nuevo agendamiento', 'Registrar agendamiento', 'Guardar'],
+        editar: ['Agendamiento', 'Editar agendamiento', 'Guardar'],
         reagendar: ['Agendamiento', 'Reagendar', 'Reagendar']
     };
 
@@ -608,10 +677,11 @@
         trabajoAgenda = { modo, agendamiento, alGuardar };
         const a = agendamiento;
         [refs.antetitulo.textContent, refs.titulo.textContent, refs.guardar.textContent] = TEXTOS_AGENDA[modo];
-        refs.id_profesional.innerHTML = opcionesProfesionales(datos.profesionales, SIN_ASIGNAR);
+        refs.entrada.hidden = modo !== 'crear' || !permisos['agendamientos.entrada'];
+        llenarProfesionales(refs.id_profesional, datos);
         // Quien ya no atiende sigue figurando en su agendamiento, para poder pasarlo a otro.
         if (a?.id_profesional && !datos.profesionales.some(p => Number(p.id_profesional) === Number(a.id_profesional))) refs.id_profesional.add(new Option(`${a.profesional} (ya no atiende)`, a.id_profesional));
-        refs.id_profesional.value = a ? a.id_profesional ?? '' : Number(profesional) || '';
+        if (!datos.solo_propios) refs.id_profesional.value = a ? a.id_profesional ?? '' : Number(profesional) || '';
         refs.fecha.min = datos.hoy;
         refs.fecha.value = modo === 'editar' ? a.fecha : (dia || datos.hoy) < datos.hoy ? datos.hoy : (dia || datos.hoy);
         refs.fecha.disabled = modo === 'editar';
@@ -631,31 +701,59 @@
         const ventana = crearVentana({
             cuerpo: `<p class="notice" data-ref="nota" hidden></p><div data-ref="paciente"></div>
                 <div class="field-grid compacta">
-                    ${campo('cedula', 'Cédula *', '<input readonly placeholder="Se completa al elegir el paciente">')}
-                    ${campoTelefono('Celular *')}
+                    ${campoTelefono('Celular *', 'full')}
                     ${campo('fecha', 'Fecha *', '<input type="date" required title="Indique una fecha de hoy en adelante.">')}
                     ${campo('hora', 'Hora *', '<input type="time" required>')}
                     ${campo('id_profesional', 'Profesional', '<select></select>')}
                     ${campo('duracion_min', 'Duración (minutos) *', '<input type="number" min="5" max="480" step="5" required inputmode="numeric" title="La duración debe ser de 5 a 480 minutos, de 5 en 5.">')}
                     ${campo('observaciones', 'Observaciones', '<textarea maxlength="500" rows="2"></textarea>', '', 'full')}
                 </div>`,
-            pie: `${botonCancelar}<button type="submit" data-ref="guardar">Agendar</button>`,
+            pie: `${botonCancelar}<button type="button" class="btn-secondary" data-ref="entrada" title="El paciente ya está en la clínica: registra su llegada ahora">${textoEntrada}</button><button type="submit" data-ref="guardar">Guardar</button>`,
             alEnviar: guardarAgenda
         });
         ventana.refs.telefono.required = true;
         pacienteAgenda = selectorPaciente(ventana.refs.paciente, paciente => {
-            ventana.refs.cedula.value = paciente ? Salus.cedula(paciente.documento) : '';
-            ponerTelefono(ventana.refs.telefono, paciente?.telefono);
+            // El celular ya escrito no se pierde al crear al paciente.
+            if (paciente?.telefono || !paciente) ponerTelefono(ventana.refs.telefono, paciente?.telefono);
         });
+        ventana.refs.entrada.addEventListener('click', () => ventana.ocupar(entradaDesdeAgenda));
         return ventana;
     }
     const leerAgenda = () => ({
-        id_paciente: pacienteAgenda.valor?.id_paciente ?? '', telefono: leerTelefono(ventanaAgenda.refs.telefono),
+        id_paciente: pacienteAgenda.valor?.id_paciente ?? '', documento: pacienteAgenda.valor?.documento ?? '', telefono: leerTelefono(ventanaAgenda.refs.telefono),
         ...Object.fromEntries(['id_profesional', 'fecha', 'hora', 'duracion_min', 'observaciones'].map(c => [c, ventanaAgenda.refs[c].value.trim()]))
     });
+    /** Exige paciente y celular. Si vino del padrón, primero lo crea. */
+    async function asegurarPaciente() {
+        const { valor } = pacienteAgenda, telefono = leerTelefono(ventanaAgenda.refs.telefono);
+        if (!valor) { pacienteAgenda.enfocar(); throw new Error('Seleccione el paciente.'); }
+        if (!telefono) { ventanaAgenda.refs.telefono.focus(); throw new Error('Complete «Celular».'); }
+        if (valor.id_paciente) return;
+        const { documento, nombre, fecha_nacimiento, es_femenino } = valor;
+        const { paciente } = await pedir('backend/pacientesDAO.php?q=guardar', { documento, nombre, fecha_nacimiento, es_femenino, telefono });
+        pacienteAgenda.elegir(paciente);
+    }
+    /** El paciente ya está en la clínica. Si hoy tiene un turno, se pregunta si vino por ese. */
+    async function entradaDesdeAgenda() {
+        const { alGuardar } = trabajoAgenda, { refs } = ventanaAgenda;
+        if (pacienteAgenda.valor && refs.fecha.value !== refs.fecha.min && !confirm('La entrada se registra con la fecha y la hora de ahora, no con las del formulario. ¿Continuar?')) return;
+        await asegurarPaciente();
+        const { id_paciente, telefono, id_profesional, observaciones } = leerAgenda(), paciente = pacienteAgenda.valor;
+        const { agendamientos } = await pedir(`backend/agendamientosDAO.php?q=hoy&id_paciente=${Number(id_paciente)}`);
+        if (agendamientos.length) {
+            ventanaAgenda.cerrar();
+            await abrirEntrada({ paciente, profesional: id_profesional, observaciones, telefono, alGuardar });
+            return;
+        }
+        const respuesta = await pedir('backend/agendamientosDAO.php?q=entrada', { id_paciente, id_profesional, observaciones, telefono });
+        avisarEntrada(respuesta.agendamiento);
+        ventanaAgenda.cerrar();
+        alGuardar(respuesta.agendamiento);
+    }
     async function guardarAgenda() {
-        const { modo, agendamiento, alGuardar } = trabajoAgenda, datos = leerAgenda();
-        if (!datos.id_paciente) { pacienteAgenda.enfocar(); throw new Error('Seleccione el paciente.'); }
+        const { modo, agendamiento, alGuardar } = trabajoAgenda;
+        await asegurarPaciente();
+        const datos = leerAgenda();
         const enviar = extra => pedir(`backend/agendamientosDAO.php?q=${modo}`, {
             ...datos, ...extra, ...(agendamiento ? { id_agendamiento: agendamiento.id_agendamiento, version: agendamiento.version } : {})
         });
@@ -675,12 +773,12 @@
 
     let ventanaEntrada = null, trabajoEntrada = null;
     /** Registra la llegada del paciente, con o sin agendamiento previo. */
-    async function abrirEntrada({ paciente, idAgendamiento = 0, alGuardar = () => {} }) {
+    async function abrirEntrada({ paciente, idAgendamiento = 0, profesional = '', observaciones = '', telefono = null, alGuardar = () => {} }) {
         ventanaEntrada ??= crearVentana({
             antetitulo: 'Registrar entrada',
             cuerpo: `<div data-ref="previos"></div>${campo('id_profesional', 'Profesional que lo atenderá', '<select></select>')}
                 ${campo('observaciones', 'Observaciones', '<textarea maxlength="500" rows="2"></textarea>')}
-                <p class="help-text">El paciente aparecerá en el Consultorio del profesional. Sin asignar, aparece en el de todos y queda a cargo de quien lo atienda.</p>`,
+                <p class="help-text" data-ref="ayuda"></p>`,
             pie: `${botonCancelar}<button type="submit">Registrar entrada</button>`,
             alEnviar: guardarEntrada
         });
@@ -691,30 +789,41 @@
         } catch (error) { Salus.toast(error.message, 'error'); return; }
         const usables = previos.filter(a => !a.llegada && ['PENDIENTE', 'CONFIRMADO'].includes(a.estado_codigo));
         const llegados = previos.filter(a => a.llegada);
-        trabajoEntrada = { paciente, alGuardar, usables };
+        trabajoEntrada = { paciente, alGuardar, usables, telefono };
         refs.titulo.textContent = paciente.nombre;
-        refs.observaciones.value = '';
-        refs.id_profesional.innerHTML = opcionesProfesionales(datos.profesionales, SIN_ASIGNAR);
+        refs.observaciones.value = observaciones;
+        llenarProfesionales(refs.id_profesional, datos);
+        if (!datos.solo_propios) refs.id_profesional.value = Number(profesional) || '';
+        refs.ayuda.textContent = datos.solo_propios ? 'El paciente aparecerá en su Consultorio.'
+            : 'El paciente aparecerá en el Consultorio del profesional. Sin asignar, aparece en el de todos y queda a cargo de quien lo atienda.';
         refs.previos.innerHTML = llegados.map(a => `<p class="notice">Ya registró su entrada a las ${escapar(a.llegada)} (${escapar(a.profesional)}, ${escapar(a.estado)}).</p>`).join('')
             + (usables.length ? `<fieldset class="opciones-entrada"><legend>Agendamientos de hoy</legend>${usables.map(a => `<label><input type="radio" name="agendamientoEntrada" value="${Number(a.id_agendamiento)}">
-                <span><strong>${escapar(a.hora)} · ${escapar(a.profesional)}</strong><small>${escapar(a.estado)}${a.observaciones ? ` · ${escapar(a.observaciones)}` : ''}</small></span></label>`).join('')}
-                <label><input type="radio" name="agendamientoEntrada" value="0"><span><strong>Sin usar un agendamiento</strong><small>Entra como consulta nueva</small></span></label></fieldset>`
+                <span><strong>Vino por su turno de las ${escapar(a.hora)}</strong><small>${escapar(a.profesional)} · ${escapar(a.estado)}${a.observaciones ? ` · ${escapar(a.observaciones)}` : ''}</small></span></label>`).join('')}
+                ${datos.solo_propios ? '' : `<label><input type="radio" name="agendamientoEntrada" value="0"><span><strong>Vino por otra consulta</strong><small>${usables.length > 1 ? 'Los turnos quedan como están' : `El turno de las ${escapar(usables[0].hora)} queda ${escapar(usables[0].estado.toLowerCase())}`}</small></span></label>`}</fieldset>`
                 : llegados.length ? '' : '<p class="notice">No tiene un agendamiento para hoy: se creará uno, ya confirmado.</p>');
         refs.previos.onchange = evento => {
             const a = usables.find(x => Number(x.id_agendamiento) === Number(evento.target.value));
-            if (a) refs.id_profesional.value = a.id_profesional ?? '';
+            if (a && !datos.solo_propios) refs.id_profesional.value = a.id_profesional ?? '';
         };
         const primero = refs.previos.querySelector(`input[value="${Number(idAgendamiento)}"]`) || refs.previos.querySelector('input');
         if (primero) { primero.checked = true; refs.previos.onchange({ target: primero }); }
         ventanaEntrada.abrir();
     }
+    const avisarEntrada = a => Salus.toast(a.id_profesional ? `Entrada registrada con ${a.profesional}.` : 'Entrada registrada, sin profesional asignado.');
     async function guardarEntrada() {
-        const { refs } = ventanaEntrada, { paciente, alGuardar } = trabajoEntrada;
+        const { refs } = ventanaEntrada, { paciente, alGuardar, usables, telefono } = trabajoEntrada;
+        const elegido = refs.previos.querySelector('input:checked')?.value;
+        // Con el mismo profesional sería el mismo turno: el servidor no crea otro.
+        const mismo = elegido === '0' && usables.find(a => String(a.id_profesional ?? '') === refs.id_profesional.value);
+        if (mismo) {
+            refs.id_profesional.focus();
+            throw new Error(`Elija qué profesional lo atenderá por la otra consulta: ${mismo.id_profesional ? `con ${mismo.profesional}` : 'sin asignar'} ya tiene el turno de las ${mismo.hora}.`);
+        }
         const respuesta = await pedir('backend/agendamientosDAO.php?q=entrada', {
-            id_paciente: paciente.id_paciente, id_agendamiento: refs.previos.querySelector('input:checked')?.value || 0,
-            id_profesional: refs.id_profesional.value, observaciones: refs.observaciones.value.trim()
+            id_paciente: paciente.id_paciente, id_agendamiento: elegido || 0,
+            id_profesional: refs.id_profesional.value, observaciones: refs.observaciones.value.trim(), ...(telefono ? { telefono } : {})
         });
-        Salus.toast(respuesta.agendamiento.id_profesional ? `Entrada registrada con ${respuesta.agendamiento.profesional}.` : 'Entrada registrada, sin profesional asignado.');
+        avisarEntrada(respuesta.agendamiento);
         ventanaEntrada.cerrar();
         alGuardar(respuesta.agendamiento);
     }
