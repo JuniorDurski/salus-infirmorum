@@ -138,6 +138,8 @@ function contenidoCertificado(array $plantilla, array $recibido, array $variable
     $campos = is_array($recibido['campos'] ?? null) ? $recibido['campos'] : [];
     $manuales = is_array($recibido['manuales'] ?? null) ? $recibido['manuales'] : [];
 
+    // Lo permanente no tiene fecha de fin, aunque la pantalla la envíe.
+    if (($campos['caracter'] ?? '') === 'Permanente') unset($campos['hasta']);
     $valores = [];
     foreach ($estructura['campos'] as $campo) {
         $valor = textoLimitado($campos[$campo['id']] ?? '', $campo['tipo'] === 'textarea' ? 3000 : 250, $campo['etiqueta']);

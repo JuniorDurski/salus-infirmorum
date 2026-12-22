@@ -589,7 +589,8 @@ function historialMedico(mysqli $db, array $identidad, int $idPaciente): array
             'hora_fin' => $c['finalizada_en'] === null ? '' : substr($c['finalizada_en'], 11, 5),
             'profesional' => trim(($c['titulo_abreviatura'] ?? '') . ' ' . $c['profesional']),
             'especialidad' => $c['especialidad'] ?? '',
-            'propia' => (int) $c['id_profesional'] === (int) $identidad['id_usuario'],
+            'editable' => (int) $c['id_profesional'] === (int) $identidad['id_usuario']
+                && tienePermiso($identidad, $c['finalizada_en'] === null ? 'consultorio.atender' : 'consultorio.rectificar'),
             'documentos' => $documentos[(int) $c['id_consulta']] ?? [],
         ], $visibles),
     ];

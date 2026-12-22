@@ -20,11 +20,12 @@
 
     /* ---------- Lista de documentos (historial y consulta en curso) ---------- */
 
-    /** Filas de documentos con Ver e Imprimir. Los clics se atienden en atenderDocumentos(). */
-    function filasDocumentos(documentos) {
+    /** Filas de documentos con Ver, Editar e Imprimir. Los clics se atienden en atenderDocumentos(). */
+    function filasDocumentos(documentos, editables = false) {
         return `<ul class="lista-documentos">${documentos.map(d => `<li class="${d.anulado ? 'anulado' : ''}">
-            <div><strong>${escapar(d.titulo)}</strong><small>${TIPOS[d.tipo]} · ${escapar(d.fecha)}${d.rectificado ? ' · Rectificado' : ''}${d.anulado ? ` · Anulado: ${escapar(d.motivo_anulacion)}` : ''}</small></div>
+            <div><strong>${escapar(d.titulo)}</strong><small>${TIPOS[d.tipo]} · ${escapar(d.fecha)}${d.rectificado ? ' · Rectificado' : ''}${d.version > 1 ? ` · Versión ${Number(d.version)}` : ''}${d.anulado ? ` · Anulado: ${escapar(d.motivo_anulacion)}` : ''}</small></div>
             <div class="table-actions"><button type="button" class="btn-small btn-secondary" data-ver="${d.id_documento}">Ver</button>
+            ${editables && !d.anulado ? `<button type="button" class="btn-small btn-secondary" data-editar="${d.id_documento}">Editar</button>` : ''}
             <button type="button" class="btn-small btn-secondary" data-imprimir="${d.id_documento}">Imprimir</button></div></li>`).join('')}</ul>`;
     }
     /** preparar() se ejecuta antes de imprimir: guarda lo que esté pendiente. */
@@ -34,6 +35,7 @@
             const boton = evento.target.closest('button');
             if (!boton) return;
             if (boton.dataset.ver) verDocumento(boton.dataset.ver, { alCambiar });
+            else if (boton.dataset.editar) editarPorId(boton, alCambiar);
             else if (boton.dataset.imprimir) imprimirListo({ documento: boton.dataset.imprimir });
             else if (boton.dataset.imprimirConsulta) imprimirListo({ consulta: boton.dataset.imprimirConsulta });
         });
@@ -72,7 +74,7 @@
                     <header><div><h3>${escapar(c.fecha)} · ${escapar(c.hora)}${c.hora_fin ? ` a ${escapar(c.hora_fin)}` : ''}</h3>
                         <small>${escapar(c.profesional)}${c.especialidad ? ` · ${escapar(c.especialidad)}` : ''}</small></div>
                         <span class="badge ${c.finalizada ? 'badge-success' : 'badge-warn'}">${c.finalizada ? 'Finalizada' : 'En curso'}</span></header>
-                    ${c.documentos.length ? filasDocumentos(c.documentos) : '<p class="help-text">Sin documentos.</p>'}
+                    ${c.documentos.length ? filasDocumentos(c.documentos, c.editable) : '<p class="help-text">Sin documentos.</p>'}
                     ${c.documentos.filter(d => !d.anulado).length > 1 ? `<button type="button" class="btn-small btn-secondary" data-imprimir-consulta="${c.id_consulta}">Imprimir todos los documentos de esta consulta</button>` : ''}
                 </section>`).join('') : '<p class="empty-state">Todavía no tiene consultas.</p>');
         } catch (error) { refs.lista.innerHTML = `<p class="empty-state">${escapar(error.message)}</p>`; }
@@ -126,10 +128,23 @@
         refs.anular.hidden = !d.editable || !esUltima || d.tipo === 'FICHA';
         refs.cambiarFecha.hidden = !d.puede_cambiar_fecha || !esUltima;
     }
+    /** Editar desde la lista, sin pasar por la vista. */
+    async function editarPorId(boton, alCambiar) {
+        boton.disabled = true;
+        try {
+            const datos = await pedir(`${DAO}documento&id_documento=${Number(boton.dataset.editar)}`);
+            if (!datos.documento.editable) throw new Error('Este documento ya no se puede editar.');
+            abrirEdicion(datos, alCambiar);
+        } catch (error) { avisarError(error); }
+        finally { boton.disabled = false; }
+    }
     function editarDocumento() {
-        const { datos: { documento: d, variables }, alCambiar } = trabajoVista;
-        if (d.tipo === 'FICHA') { location.href = `ficha_medica.php?consulta=${d.id_consulta}${d.finalizada ? '&rectificar=1' : ''}`; return; }
+        const { datos, alCambiar } = trabajoVista;
         ventanaVista.cerrar();
+        abrirEdicion(datos, alCambiar);
+    }
+    function abrirEdicion({ documento: d, variables }, alCambiar) {
+        if (d.tipo === 'FICHA') { location.href = `ficha_medica.php?consulta=${d.id_consulta}${d.finalizada ? '&rectificar=1' : ''}`; return; }
         (d.tipo === 'CERTIFICADO' ? abrirCertificado : abrirReceta)({ consulta: { id_consulta: d.id_consulta }, documento: d, variables, alGuardar: alCambiar });
     }
     async function anularDocumento() {
@@ -156,10 +171,10 @@
         ventana.abrir();
     }
 
-    /* ---------- Guardar, ver e imprimir desde una ventana de edición ---------- */
+    /* ---------- Guardar y ver desde una ventana de edición ---------- */
 
     const PIE_EDICION = `${C.botonCancelar}<button type="button" class="btn-secondary" data-ref="previa">Vista previa</button>
-        <button type="submit" class="btn-secondary" value="guardar">Guardar</button><button type="submit" value="imprimir">Imprimir</button>`;
+        <button type="submit">Guardar</button>`;
     const CAMPO_MOTIVO = `<div data-ref="cajaMotivo" hidden>${campo('motivo', 'Motivo de la rectificación *', '<input maxlength="500">', 'La consulta está finalizada: la versión anterior se conserva.')}</div>`;
 
     /**
@@ -172,17 +187,12 @@
     });
     const prepararMotivo = (refs, trabajo) => { refs.cajaMotivo.hidden = !trabajo.rectifica; refs.motivo.value = ''; refs.motivo.required = trabajo.rectifica; };
 
-    async function guardarDocumento(ventana, trabajo, operacion, datos, boton) {
-        const guardar = async () => {
-            const r = await pedir(`${DAO}${operacion}`, {
-                id_consulta: trabajo.idConsulta, id_documento: trabajo.idDocumento, version: trabajo.version, token: trabajo.token,
-                motivo: ventana.refs.motivo.value.trim(), ...datos
-            });
-            trabajo.idDocumento = r.id_documento; trabajo.version = r.version;
-            return { documento: r.id_documento };
-        };
-        if (boton?.value === 'imprimir') await C.imprimir(guardar);
-        else { await guardar(); Salus.toast('Documento guardado.'); }
+    async function guardarDocumento(ventana, trabajo, operacion, datos) {
+        const r = await pedir(`${DAO}${operacion}`, {
+            id_consulta: trabajo.idConsulta, id_documento: trabajo.idDocumento, version: trabajo.version, token: trabajo.token,
+            motivo: ventana.refs.motivo.value.trim(), ...datos
+        });
+        Salus.toast(trabajo.idDocumento && r.cambios ? 'Cambios guardados. La versión anterior se conserva.' : 'Documento guardado.');
         ventana.cerrar();
         trabajo.alGuardar();
     }
@@ -190,21 +200,18 @@
         const { html } = await pedir(`${DAO}vista_previa`, { id_consulta: trabajo.idConsulta, id_documento: trabajo.idDocumento, token: trabajo.token, tipo, ...datos });
         const previa = crearVentana({
             clase: 'modal-medium modal-documento', antetitulo: 'Vista previa', titulo: 'Así se va a imprimir', cuerpo: '<div data-ref="marco"></div>',
-            pie: '<button type="button" class="btn-secondary" data-cerrar>Volver a editar</button><button type="button" class="btn-secondary" value="guardar">Guardar</button><button type="button" value="imprimir">Imprimir</button>'
+            pie: '<button type="button" class="btn-secondary" data-cerrar>Volver a editar</button><button type="button" data-ref="guardar">Guardar</button>'
         });
         previa.refs.marco.replaceChildren(marcoDocumento(html));
         previa.dialogo.addEventListener('close', () => previa.dialogo.remove());
-        // Guardar e Imprimir son los mismos botones de la ventana de edición, con sus validaciones.
-        previa.dialogo.querySelectorAll('.modal-footer button[value]').forEach(boton => boton.addEventListener('click', () => {
-            previa.cerrar();
-            ventana.dialogo.querySelector(`.modal-footer button[value="${boton.value}"]`).click();
-        }));
+        // Es el mismo Guardar de la ventana de edición, con sus validaciones.
+        previa.refs.guardar.addEventListener('click', () => { previa.cerrar(); ventana.dialogo.querySelector('.modal-footer [type="submit"]').click(); });
         previa.abrir();
     }
 
     /* ---------- Certificados ---------- */
 
-    let ventanaCertificado = null, trabajoCertificado = null;
+    let ventanaCertificado = null, trabajoCertificado = null, listaPlantillas = null;
     /** Mismas reglas que resolverTextoPlantilla() en consultorio_plantillas_service.php, que es la que vale. */
     function resolverTexto(texto, valores) {
         const dato = clave => String(valores[clave] ?? '').trim();
@@ -233,12 +240,11 @@
                 pintarCertificado(c.plantilla.estructura, trabajo.variables, c.campos || {}, c.manuales || {}, c.verificado);
             } else {
                 const { plantillas } = await pedir(`${DAO}plantillas`);
-                const grupos = new Map();
-                plantillas.forEach(p => grupos.set(p.categoria, [...(grupos.get(p.categoria) || []), p]));
-                trabajo.plantillas = plantillas;
-                refs.plantilla.innerHTML = '<option value="">Seleccione una plantilla</option>' + [...grupos].map(([categoria, lista]) =>
-                    `<optgroup label="${escapar(categoria)}">${lista.map(p => `<option value="${Number(p.id_plantilla)}">${escapar(p.nombre)}</option>`).join('')}</optgroup>`).join('');
-                refs.finalidad.textContent = '';
+                trabajo.idPlantilla = '';
+                listaPlantillas = C.listaConBuscador(refs.cajaPlantilla, {
+                    etiqueta: 'Plantilla *', placeholder: 'Escriba para buscar: reposo, internación…', alElegir: () => ventanaCertificado.ocupar(elegirPlantilla),
+                    opciones: plantillas.map(p => ({ valor: Number(p.id_plantilla), texto: p.nombre, detalle: p.finalidad }))
+                });
             }
         } catch (error) { avisarError(error); return; }
         ventanaCertificado.abrir();
@@ -246,16 +252,15 @@
     function crearVentanaCertificado() {
         const ventana = crearVentana({
             clase: 'modal-medium',
-            cuerpo: `<div data-ref="cajaPlantilla">${campo('plantilla', 'Plantilla *', '<select></select>')}<p class="help-text" data-ref="finalidad"></p></div>
-                ${CAMPO_MOTIVO}<div data-ref="formulario"></div>`,
+            cuerpo: `<div data-ref="cajaPlantilla"></div>
+                ${CAMPO_MOTIVO}<div data-ref="formulario" class="campos-mayusculas"></div>`,
             pie: PIE_EDICION,
-            alEnviar: boton => {
+            alEnviar: () => {
                 exigirPlantilla();
-                return guardarDocumento(ventanaCertificado, trabajoCertificado, 'guardar_certificado', datosCertificado(), boton);
+                return guardarDocumento(ventanaCertificado, trabajoCertificado, 'guardar_certificado', datosCertificado());
             }
         });
         const { refs } = ventana;
-        refs.plantilla.addEventListener('change', () => ventana.ocupar(elegirPlantilla));
         refs.previa.addEventListener('click', () => ventana.ocupar(async () => {
             exigirPlantilla();
             await mostrarPrevia(ventana, trabajoCertificado, 'CERTIFICADO', datosCertificado());
@@ -263,7 +268,7 @@
         refs.formulario.addEventListener('input', evento => {
             trabajoCertificado.tocado = true;
             if (evento.target.dataset.seccion) marcarManual(evento.target.closest('.seccion-certificado'), true);
-            else actualizarTextos();
+            else { ajustarHasta(); actualizarTextos(); }
         });
         refs.formulario.addEventListener('click', evento => {
             const boton = evento.target.closest('[data-restablecer]');
@@ -273,10 +278,9 @@
     }
     const exigirPlantilla = () => { if (!trabajoCertificado.estructura) throw new Error('Seleccione una plantilla.'); };
     async function elegirPlantilla() {
-        const { refs } = ventanaCertificado, trabajo = trabajoCertificado, id = Number(refs.plantilla.value);
-        if (trabajo.tocado && !confirm('Se perderá lo escrito en esta plantilla. ¿Cambiar de todos modos?')) { refs.plantilla.value = trabajo.idPlantilla; return; }
+        const { refs } = ventanaCertificado, trabajo = trabajoCertificado, id = Number(listaPlantillas.valor);
+        if (trabajo.tocado && !confirm('Se perderá lo escrito en esta plantilla. ¿Cambiar de todos modos?')) { listaPlantillas.poner(trabajo.idPlantilla); return; }
         trabajo.tocado = false; trabajo.estructura = null; trabajo.idPlantilla = id; refs.formulario.innerHTML = '';
-        refs.finalidad.textContent = trabajo.plantillas.find(p => Number(p.id_plantilla) === id)?.finalidad || '';
         if (!id) return;
         const r = await pedir(`${DAO}plantilla&id_consulta=${trabajo.idConsulta}&id_plantilla=${id}`);
         if (trabajo !== trabajoCertificado || trabajo.idPlantilla !== id) return;
@@ -288,28 +292,29 @@
         trabajo.estructura = estructura; trabajo.variables = variables;
         const control = c => {
             const extra = c.obligatorio ? ' required' : '';
-            if (c.tipo === 'textarea') return `<textarea maxlength="3000" rows="3"${extra}></textarea>`;
+            if (c.tipo === 'textarea') return `<textarea data-mayusculas maxlength="3000" rows="3"${extra}></textarea>`;
             if (c.tipo === 'select') return `<select${extra}><option value="">Seleccione</option>${c.opciones.map(o => `<option>${escapar(o)}</option>`).join('')}</select>`;
             if (c.tipo === 'number') return `<input inputmode="decimal" maxlength="9" pattern="\\d{1,6}([.,]\\d{1,2})?" title="${escapar(`«${c.etiqueta}» debe ser un número.`)}"${extra}>`;
-            return `<input type="${c.tipo === 'text' ? 'text' : c.tipo}" maxlength="250"${extra}>`;
+            return c.tipo === 'text' ? `<input data-mayusculas maxlength="250"${extra}>` : `<input type="${c.tipo}"${extra}>`;
         };
         refs.formulario.innerHTML = (estructura.campos.length ? `<div class="field-grid compacta">${estructura.campos.map(c =>
                 campo(`campo_${c.id}`, escapar(c.etiqueta) + (c.obligatorio ? ' *' : ''), control(c), escapar(c.ayuda || ''), c.tipo === 'textarea' ? 'full' : '')).join('')}</div>` : '')
             + `<h3 class="titulo-bloque">Texto del documento</h3>${estructura.secciones.map(s => `<section class="seccion-certificado" data-id="${escapar(s.id)}">
                 ${s.titulo ? `<strong>${escapar(s.titulo)}</strong>` : ''}
-                ${s.editable ? `<textarea data-seccion="1" rows="6" maxlength="8000" aria-label="${escapar(s.titulo || 'Texto del documento')}"></textarea>
+                ${s.editable ? `<textarea data-seccion="1" data-mayusculas rows="6" maxlength="8000" aria-label="${escapar(s.titulo || 'Texto del documento')}"></textarea>
                     <p class="help-text" data-manual hidden>Texto modificado a mano: los datos de arriba ya no lo actualizan. <button type="button" class="btn-small btn-secondary" data-restablecer>Restablecer</button></p>`
                 : '<p class="texto-fijo"></p>'}</section>`).join('')}
-            <p class="help-text">Se imprime en mayúsculas, respetando unidades y símbolos.</p>
             ${estructura.requiere_verificacion ? '<label class="inline-check notice"><input type="checkbox" data-ref="verificado"> Declaro que lo que certifico ocurrió y puede verificarse.</label>' : ''}`;
         ventanaCertificado.enlazar(refs.formulario);
         estructura.campos.forEach(c => {
-            refs[`campo_${c.id}`].value = valores[c.id] ?? '';
+            const valor = valores[c.id] ?? '';
+            refs[`campo_${c.id}`].value = ['text', 'textarea'].includes(c.tipo) ? C.mayusculas(valor) : valor;
         });
+        ajustarHasta();
         if (estructura.requiere_verificacion) refs.verificado.checked = Boolean(verificado);
         refs.formulario.querySelectorAll('.seccion-certificado').forEach(caja => {
             if (typeof manuales[caja.dataset.id] !== 'string') return;
-            caja.querySelector('textarea').value = manuales[caja.dataset.id];
+            caja.querySelector('textarea').value = C.mayusculas(manuales[caja.dataset.id]);
             marcarManual(caja, true);
         });
         actualizarTextos();
@@ -318,20 +323,30 @@
         caja.classList.toggle('manual', manual);
         caja.querySelector('[data-manual]').hidden = !manual;
     }
-    const valoresCertificado = () => Object.fromEntries(trabajoCertificado.estructura.campos.map(c => [c.id, ventanaCertificado.refs[`campo_${c.id}`].value.trim()]));
+    /** Lo permanente no tiene fecha de fin: "Hasta" se vacía y se bloquea. */
+    function ajustarHasta() {
+        const { campo_caracter: caracter, campo_hasta: hasta } = ventanaCertificado.refs;
+        if (!trabajoCertificado.estructura.campos.some(c => c.id === 'hasta') || !caracter?.isConnected) return;
+        hasta.disabled = caracter.value === 'Permanente';
+        if (hasta.disabled) hasta.value = '';
+    }
+    const valoresCertificado = () => Object.fromEntries(trabajoCertificado.estructura.campos.map(c => {
+        const valor = ventanaCertificado.refs[`campo_${c.id}`].value.trim();
+        return [c.id, ['text', 'textarea'].includes(c.tipo) ? C.mayusculas(valor) : valor];
+    }));
     /** Arma el texto con lo cargado, salvo en las secciones escritas a mano. */
     function actualizarTextos() {
         const { estructura, variables } = trabajoCertificado, valores = { ...variables };
         Object.entries(valoresCertificado()).forEach(([id, valor]) => { valores[`campo.${id}`] = valor; });
         ventanaCertificado.refs.formulario.querySelectorAll('.seccion-certificado:not(.manual)').forEach(caja => {
-            const texto = resolverTexto(estructura.secciones.find(s => s.id === caja.dataset.id).contenido, valores);
+            const texto = C.mayusculas(resolverTexto(estructura.secciones.find(s => s.id === caja.dataset.id).contenido, valores));
             const area = caja.querySelector('textarea');
             if (area) area.value = texto; else caja.querySelector('.texto-fijo').textContent = texto;
         });
     }
     function datosCertificado() {
         const { refs } = ventanaCertificado, manuales = {};
-        refs.formulario.querySelectorAll('.seccion-certificado.manual').forEach(caja => { manuales[caja.dataset.id] = caja.querySelector('textarea').value; });
+        refs.formulario.querySelectorAll('.seccion-certificado.manual').forEach(caja => { manuales[caja.dataset.id] = C.mayusculas(caja.querySelector('textarea').value); });
         return {
             id_plantilla: trabajoCertificado.idPlantilla,
             contenido: { campos: valoresCertificado(), manuales, verificado: Boolean(trabajoCertificado.estructura.requiere_verificacion && refs.verificado.checked) }
@@ -372,7 +387,7 @@
                 ${campo('fecha_emision', 'Fecha de emisión', '<input type="date" required>', permisos['consultorio.recetas.fecha'] ? '' : 'La cambia solamente la administración.')}
                 <p class="help-text">Se imprime en mayúsculas, respetando unidades y símbolos.</p>`,
             pie: PIE_EDICION,
-            alEnviar: boton => { tomarPendiente(); return guardarDocumento(ventanaReceta, trabajoReceta, 'guardar_receta', datosReceta(), boton); }
+            alEnviar: () => { tomarPendiente(); return guardarDocumento(ventanaReceta, trabajoReceta, 'guardar_receta', datosReceta()); }
         });
         const { refs } = ventana;
         refs.agregar.addEventListener('click', () => { tomarPendiente(); refs.nuevo.focus(); });

@@ -13,6 +13,7 @@ require_once __DIR__ . '/../backend/conexion.php';
 require_once __DIR__ . '/../backend/seguridad.php';
 require_once __DIR__ . '/../backend/consultorio_service.php';
 require_once __DIR__ . '/consultorio_html.php';
+require_once __DIR__ . '/consultorio_pdf.php';
 
 header('Cache-Control: no-store, private');
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
@@ -96,7 +97,7 @@ function portadaHistorialHtml(array $historial, array $consultas): string
     $paciente = $historial['paciente'];
     $encabezado = str_replace('text-align:left;', 'font-weight:bold; text-align:left;', $celda);
     $foto = archivoFotoPaciente($paciente['url_foto']);
-    return '<p class="doc-fecha">Impreso el <strong>' . date('d/m/Y') . '</strong></p><div class="doc-titulo">HISTORIAL MÉDICO</div>'
+    return tituloDocumentoHtml('Historial médico', date('Y-m-d'), 'Impreso:')
         . ($foto === null ? '' : '<div style="float:right; width:28mm; text-align:right;"><img src="' . docEscapar($foto) . '" style="max-width:26mm; max-height:30mm;"></div>')
         . '<p style="margin:0 0 1mm; font-size:13pt;"><strong>' . docEscapar($paciente['nombre']) . '</strong></p>'
         . '<p style="margin:0 0 5mm;">C.I. N° ' . docEscapar($paciente['documento']) . ' · Fecha de nacimiento: ' . fechaPantalla($paciente['fecha_nacimiento']) . ' · Edad: ' . $paciente['edad'] . '</p>'
@@ -104,36 +105,4 @@ function portadaHistorialHtml(array $historial, array $consultas): string
         . '<table style="border-collapse:collapse; ' . FUENTE_DOCUMENTO . ' width:100%;"><thead><tr><th width="16%" style="' . $encabezado . '">Fecha</th><th width="36%" style="' . $encabezado . '">Profesional</th><th width="48%" style="' . $encabezado . '">Documentos</th></tr></thead><tbody>'
         . $filas . '</tbody></table>'
         . ($historial['parcial'] ? '<p style="font-size:9.5pt; margin-top:4mm;">Incluye solamente las consultas del profesional que lo imprime.</p>' : '');
-}
-
-/** Un único PDF: cada documento empieza en una página nueva y numera las suyas. */
-function pdfConsultorio(string $titulo, array $documentos, string $portada): string
-{
-    $mpdf = new \Mpdf\Mpdf(configurarFuentesInforme([
-        'mode' => 'utf-8', 'format' => 'A4',
-        'margin_left' => 20, 'margin_right' => 20, 'margin_top' => 42, 'margin_bottom' => 18,
-        'margin_header' => 9, 'margin_footer' => 8,
-    ]));
-    $mpdf->SetTitle($titulo);
-    $mpdf->SetAuthor(NOMBRE_CLINICA);
-    $mpdf->jSWord = 1; // Al justificar se separan las palabras, no las letras.
-    $mpdf->SetHTMLHeader(membreteClinicaHtml());
-    $mpdf->WriteHTML(estilosDocumentoConsultorio(), \Mpdf\HTMLParserMode::DEFAULT_MODE);
-
-    $paginas = $portada === '' ? [] : [['html' => $portada, 'nota' => '', 'anulado' => false]];
-    foreach ($documentos as $documento) {
-        $paginas[] = [
-            'html' => documentoConsultorioHtml($documento),
-            'nota' => $documento['rectificado_en'] === null ? '' : "Versión {$documento['version']}, rectificada el " . fechaPantalla($documento['rectificado_en']),
-            'anulado' => $documento['anulado_en'] !== null,
-        ];
-    }
-    foreach ($paginas as $i => $pagina) {
-        if ($i > 0) $mpdf->AddPageByArray(['resetpagenum' => 1]);
-        $mpdf->SetHTMLFooter('<table style="' . FUENTE_DOCUMENTO . ' font-size:9pt; width:100%;"><tr><td style="text-align:left;">' . $pagina['nota'] . '</td><td style="text-align:right;">Página {PAGENO} de {nbpg}</td></tr></table>');
-        $mpdf->SetWatermarkText($pagina['anulado'] ? 'ANULADO' : '');
-        $mpdf->showWatermarkText = $pagina['anulado'];
-        $mpdf->WriteHTML($pagina['html'], \Mpdf\HTMLParserMode::HTML_BODY);
-    }
-    return $mpdf->Output('', 'S');
 }

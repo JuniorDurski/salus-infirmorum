@@ -464,6 +464,75 @@
         ventana.abrir();
     }
 
+    /* ---------- Mayúsculas ---------- */
+
+    // Mismas reglas que mayusculasClinicas() del servidor: "500 mg" o "pH" no se cambian.
+    const UNIDAD = '(?:mmHg|cmH2O|mcg|[µμ]g|ug|ng|pg|mg|kg|gr|g|mL|ml|dL|dl|cL|cl|[µμ]L|L|l|cc|mUI|UI|mU|mEq|mmol|[µμ]mol|nmol|mOsm|mol'
+        + '|kcal|cal|kJ|mm[²³]?|cm[²³]?|km|m[²³]?|mSv|Gy|MHz|kHz|Hz|lpm|rpm|lat|resp|min|seg|hs|h|s|°C)';
+    const EXPRESION = '(?:HbA1c|pH|p[OC]O?2|PaO2|PaCO2|FiO2|SpO2|SatO2|mmHg|cmH2O|mEq|mcg|Ig[AGMED]|HCO3|(?:Na|K|Ca|Mg|Cl)\\+{1,2}|Rh)';
+    const PROTEGIDO = new RegExp(`((?<=\\d)\\s*${UNIDAD}(?:\\/${UNIDAD})*(?![\\p{L}\\d])|(?<![\\p{L}\\d])${EXPRESION}(?![\\p{L}\\d])|[α-ωµ])`, 'u');
+    const mayusculas = texto => String(texto ?? '').split(PROTEGIDO).map((tramo, i) => i % 2 ? tramo : tramo.toLocaleUpperCase('es')).join('');
+    // Mientras se escribe, las mayúsculas las muestra el estilo; el valor cambia al salir del
+    // campo, porque letra por letra "5 kg" terminaría en "5 KG".
+    document.addEventListener('change', evento => {
+        if (evento.target.matches?.('[data-mayusculas]')) evento.target.value = mayusculas(evento.target.value);
+    }, true);
+
+    /* ---------- Lista con buscador ---------- */
+
+    const sinAcentos = texto => String(texto).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    /**
+     * Lista para elegir escribiendo parte del nombre. opciones: [{valor, texto, detalle}].
+     * Devuelve {poner, enfocar, valor}; alElegir recibe el valor elegido o ''.
+     */
+    function listaConBuscador(caja, { etiqueta, placeholder = 'Escriba para buscar', opciones, alElegir }) {
+        const id = `lista${uuid().slice(0, 8)}`;
+        caja.classList.add('selector-paciente');
+        caja.innerHTML = `<div class="campo"><label for="${id}">${etiqueta}</label><input type="search" id="${id}" role="combobox" aria-expanded="false"
+            aria-controls="${id}_opciones" aria-autocomplete="list" autocomplete="off" placeholder="${escapar(placeholder)}"></div>
+            <div class="opciones-paciente" id="${id}_opciones" role="listbox" hidden></div>`;
+        const entrada = caja.querySelector('input'), lista = caja.querySelector('.opciones-paciente');
+        let valor = '', activa = -1;
+        const textoDe = v => opciones.find(o => String(o.valor) === String(v))?.texto || '';
+        const poner = v => { valor = textoDe(v) ? v : ''; entrada.value = textoDe(valor); cerrar(); };
+        const cerrar = () => { lista.hidden = true; activa = -1; entrada.setAttribute('aria-expanded', 'false'); entrada.removeAttribute('aria-activedescendant'); };
+        const elegir = v => { const cambia = String(v) !== String(valor); poner(v); if (cambia) alElegir(v); };
+        const marcar = indice => {
+            const botones = [...lista.querySelectorAll('button')];
+            if (!botones.length) return;
+            activa = (indice + botones.length) % botones.length;
+            botones.forEach((b, i) => { b.classList.toggle('activa', i === activa); b.setAttribute('aria-selected', i === activa); });
+            botones[activa].scrollIntoView({ block: 'nearest' });
+            entrada.setAttribute('aria-activedescendant', botones[activa].id);
+        };
+        const mostrar = (filtro = '') => {
+            const palabras = sinAcentos(filtro).split(/\s+/).filter(Boolean);
+            const halladas = opciones.filter(o => palabras.every(p => sinAcentos(`${o.texto} ${o.detalle || ''}`).includes(p)));
+            lista.innerHTML = halladas.map((o, i) => `<button type="button" tabindex="-1" class="opcion-paciente" role="option" id="${id}_${i}" data-valor="${escapar(o.valor)}">
+                <strong>${escapar(o.texto)}</strong>${o.detalle ? `<small>${escapar(o.detalle)}</small>` : ''}</button>`).join('') || '<p class="help-text">No hay coincidencias.</p>';
+            lista.hidden = false; activa = -1; entrada.setAttribute('aria-expanded', 'true'); entrada.removeAttribute('aria-activedescendant');
+        };
+        entrada.addEventListener('focus', () => { entrada.select(); mostrar(); });
+        entrada.addEventListener('click', () => { if (lista.hidden) mostrar(); });
+        entrada.addEventListener('input', () => mostrar(entrada.value));
+        // Sin elegir nada, vuelve a mostrarse lo que estaba elegido.
+        entrada.addEventListener('blur', () => poner(valor));
+        lista.addEventListener('mousedown', evento => evento.preventDefault());
+        lista.addEventListener('click', evento => { const boton = evento.target.closest('button'); if (boton) elegir(boton.dataset.valor); });
+        entrada.addEventListener('keydown', evento => {
+            if (evento.key === 'ArrowDown' || evento.key === 'ArrowUp') {
+                evento.preventDefault();
+                if (lista.hidden) mostrar();
+                marcar(evento.key === 'ArrowDown' ? activa + 1 : activa < 0 ? -1 : activa - 1);
+            } else if (evento.key === 'Enter') {
+                evento.preventDefault();
+                const botones = lista.querySelectorAll('button');
+                if (!lista.hidden && botones.length) elegir(botones[Math.max(activa, 0)].dataset.valor);
+            } else if (evento.key === 'Escape' && !lista.hidden) { evento.preventDefault(); evento.stopPropagation(); poner(valor); }
+        });
+        return { poner, enfocar: () => entrada.focus(), get valor() { return valor; } };
+    }
+
     /* ---------- Selector de paciente ---------- */
 
     /** Buscador con resultados y alta rápida. Devuelve {elegir, valor}. */
@@ -652,6 +721,6 @@
 
     window.Consultorio = {
         hoy, permisos, sexo, foto, escapar, esMovil, pedir, uuid, fecha, fechaLarga, estado, catalogos, opcionesProfesionales, crearVentana, campo, botonCancelar,
-        listaDatos, pedirTexto, confirmar, menu, imprimir, refrescar, abrirPaciente, verPaciente, abrirAgendamiento, abrirEntrada
+        listaDatos, mayusculas, listaConBuscador, pedirTexto, confirmar, menu, imprimir, refrescar, abrirPaciente, verPaciente, abrirAgendamiento, abrirEntrada
     };
 })();

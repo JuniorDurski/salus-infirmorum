@@ -151,6 +151,13 @@ Usar siempre la misma estructura; el tamaño en celular sale solo:
   `Consultorio.listaDatos()`, en dos columnas en celular.
 - **Celular:** usar `campoTelefono()` de `consultorio.js`: lista de prefijos (sale de `paises` y
   arranca en +595) y número. Se guarda como `+595981123456`.
+- **Lista larga para elegir:** `Consultorio.listaConBuscador()` en lugar de un `<select>`: se escribe
+  parte del nombre, sin importar los acentos, y también se maneja con el teclado. Ver la plantilla en
+  "Nuevo certificado".
+- **Textos clínicos en mayúsculas:** atributo `data-mayusculas`, que respeta unidades y símbolos
+  ("500 mg", "pH"). Para nombres y otros datos se sigue usando `data-uppercase`.
+- **Documentos del consultorio:** Ver, Editar e Imprimir están en la lista. Las ventanas de certificado
+  y receta solo guardan; cada cambio conserva la versión anterior, que se elige en Ver.
 - **Foto del paciente:** `Consultorio.foto(paciente)`, dentro de `.con-foto` si lleva texto al lado.
 
 ## 7. Calendario y pantalla completa

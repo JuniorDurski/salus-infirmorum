@@ -2,6 +2,7 @@
 include 'conexion.php';
 $usuarioAutenticado = requerirAlgunPermiso($conexion, ['consultorio.atender', 'historial_medico.ver']);
 $idConsulta = (int) ($_GET['consulta'] ?? 0);
+require_once __DIR__ . '/backend/consultorio_ficha_service.php';
 $volverA = tienePermiso($usuarioAutenticado, 'consultorio.atender') ? 'consultorio.php' : 'pacientes.php';
 $tituloPagina = 'Ficha médica';
 $clasePagina = 'pantalla-completa';
@@ -30,9 +31,10 @@ include 'consultorio_scripts.php';
 <script>
 const { escapar, pedir, fecha: fechaPantalla } = Consultorio;
 const DAO = 'backend/consultorioDAO.php?q=', idConsulta = <?= $idConsulta ?>, volverA = <?= json_encode($volverA) ?>;
+const MOTIVOS = <?= json_encode(array_map('mayusculasClinicas', MOTIVOS_FRECUENTES), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
 const TIPOS_DATO = { text: 'Texto corto', textarea: 'Texto largo', number: 'Número', date: 'Fecha', boolean: 'Sí o No' };
 const ventanaId = Consultorio.uuid(); // Distingue esta pestaña de otra con la misma ficha.
-let ficha = null, contenido = null, rectificando = false, saliendo = false;
+let ficha = null, contenido = null, rectificando = false, saliendo = false, guardandoFicha = false;
 
 /* ---------- Carga ---------- */
 (async () => {
@@ -65,6 +67,7 @@ function pintar() {
     const escribir = puedeEscribir();
     btnGuardar.hidden = !escribir; btnSeccion.hidden = !escribir;
     btnImprimir.hidden = !escribir && !ficha.id_documento;
+    btnImprimir.textContent = escribir ? 'Guardar e imprimir' : 'Imprimir';
     btnRectificar.hidden = rectificando || !ficha.rectificable;
     cajaMotivo.hidden = !rectificando;
     secciones.replaceChildren(...contenido.sections.map(seccion => {
@@ -90,6 +93,7 @@ function pintar() {
 const tieneValor = campo => campo.value !== '' && campo.value !== null;
 function cajaCampo(campo, seccion) {
     const caja = document.createElement('div'), id = `dato_${campo.id}`;
+    const enMayusculas = seccion.id === 'consulta' && ['text', 'textarea'].includes(campo.type);
     caja.className = `campo dato-${campo.type}`;
     const control = campo.type === 'textarea' ? `<textarea id="${id}" maxlength="8000" rows="2"></textarea>`
         : campo.type === 'boolean' ? `<select id="${id}"><option value="">—</option><option value="1">Sí</option><option value="0">No</option></select>`
@@ -101,9 +105,11 @@ function cajaCampo(campo, seccion) {
     entrada.value = campo.type === 'boolean' ? (campo.value === null ? '' : campo.value ? '1' : '0')
         : campo.type === 'number' ? String(campo.value ?? '').replace('.', ',') : campo.value ?? '';
     entrada.disabled = !puedeEscribir();
+    if (enMayusculas) { entrada.dataset.mayusculas = ''; entrada.value = Consultorio.mayusculas(entrada.value); }
+    if (campo.id === 'motivo_consulta' && !entrada.disabled) caja.querySelector('.etiqueta-dato').after(selectorMotivos(entrada));
     if (campo.type === 'textarea') { entrada.addEventListener('input', () => ajustarAlto(entrada)); requestAnimationFrame(() => ajustarAlto(entrada)); }
     entrada.addEventListener('input', () => {
-        campo.value = campo.type === 'boolean' ? (entrada.value === '' ? null : entrada.value === '1') : entrada.value;
+        campo.value = campo.type === 'boolean' ? (entrada.value === '' ? null : entrada.value === '1') : enMayusculas ? Consultorio.mayusculas(entrada.value) : entrada.value;
         entrada.removeAttribute('aria-invalid');
         if (campo.id === 'peso' || campo.id === 'talla') calcularImc();
         cambio();
@@ -114,6 +120,22 @@ function cajaCampo(campo, seccion) {
         pintar(); cambio();
     });
     return caja;
+}
+/** Agrega el motivo elegido a lo ya escrito; después se puede corregir a mano. */
+function selectorMotivos(entrada) {
+    const lista = document.createElement('select');
+    lista.className = 'motivos-frecuentes';
+    lista.setAttribute('aria-label', 'Agregar un motivo frecuente');
+    lista.innerHTML = '<option value="">Elegir un motivo frecuente…</option>' + MOTIVOS.map(m => `<option>${escapar(m)}</option>`).join('');
+    lista.addEventListener('change', () => {
+        if (!lista.value) return;
+        const escrito = entrada.value.trim().replace(/[,;]+$/, '');
+        entrada.value = escrito ? `${escrito}${/[.:]$/.test(escrito) ? ' ' : ', '}${lista.value}` : lista.value;
+        lista.value = '';
+        entrada.dispatchEvent(new Event('input', { bubbles: true }));
+        entrada.focus();
+    });
+    return lista;
 }
 function ajustarAlto(area) { area.style.height = 'auto'; area.style.height = `${area.scrollHeight + 2}px`; }
 
@@ -203,6 +225,8 @@ function cambio() {
 function guardarBorrador(opciones = {}) {
     clearTimeout(borrador.espera);
     if (borrador.enCurso) return borrador.enCurso.then(ok => ok && hayPendientes() ? guardarBorrador(opciones) : ok);
+    // Mientras se guarda la ficha no va el borrador: llegaría con la versión anterior.
+    if (guardandoFicha) return Promise.resolve(true);
     if (!hayPendientes() || borrador.detenido || rectificando) return Promise.resolve(!hayPendientes());
     const enviado = borrador.cambios;
     mostrarEstado('guardando', 'Guardando…');
@@ -255,6 +279,7 @@ async function guardarFicha(extra = {}) {
     if (borrador.enCurso) await borrador.enCurso;
     clearTimeout(borrador.espera);
     const enviado = borrador.cambios;
+    guardandoFicha = true;
     try {
         const r = await pedirConSesion(`${DAO}guardar_ficha`, { id_consulta: idConsulta, contenido, version: ficha.version, motivo: rectificando ? motivo.value.trim() : '', ...extra });
         ficha.version = r.version; ficha.id_documento = r.id_documento; borrador.guardados = enviado; borrador.desde = 0;
@@ -267,7 +292,7 @@ async function guardarFicha(extra = {}) {
             ...(error.estado === 401 ? [['Iniciar sesión', () => window.open('login.php', '_blank')]] : []));
         if (hayPendientes() && !rectificando) borrador.espera = setTimeout(guardarBorrador, 3000);
         throw error;
-    }
+    } finally { guardandoFicha = false; }
 }
 const conBotones = async tarea => {
     const botones = [btnGuardar, btnImprimir, btnVolver];
@@ -280,7 +305,8 @@ btnGuardar.addEventListener('click', () => conBotones(async () => { await guarda
 btnImprimir.addEventListener('click', () => conBotones(() => Consultorio.imprimir(async () => {
     if (puedeEscribir() && (!rectificando || hayPendientes())) {
         await guardarFicha({ conservar_borrador: 1 });
-        mostrarEstado('guardado', 'Ficha guardada');
+        mostrarEstado(hayPendientes() ? 'pendiente' : 'guardado', hayPendientes() ? 'Cambios pendientes' : 'Ficha guardada');
+        if (hayPendientes() && !rectificando) borrador.espera = setTimeout(guardarBorrador, 1200);
     }
     return { documento: ficha.id_documento };
 })));

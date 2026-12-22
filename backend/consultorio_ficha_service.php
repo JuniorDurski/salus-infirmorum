@@ -10,8 +10,19 @@
  */
 
 require_once __DIR__ . '/consultorio_comun.php';
+require_once __DIR__ . '/consultorio_plantillas_service.php';
 
 const TIPOS_CAMPO_FICHA = ['text', 'textarea', 'number', 'date', 'boolean'];
+// Para elegir en "Motivo de consulta": consultas habituales en atención primaria en Paraguay.
+const MOTIVOS_FRECUENTES = [
+    'Acidez o ardor de estómago', 'Alergia', 'Ansiedad o insomnio', 'Ardor al orinar', 'Cansancio o decaimiento', 'Certificado médico',
+    'Control de diabetes', 'Control de embarazo', 'Control de niño sano', 'Control de presión arterial', 'Control de rutina',
+    'Control de tratamiento', 'Diarrea', 'Dificultad para respirar', 'Dolor abdominal', 'Dolor articular', 'Dolor de cabeza',
+    'Dolor de cintura o espalda', 'Dolor de garganta', 'Dolor de oído', 'Dolor de pecho', 'Dolor muscular', 'Dolor pélvico o menstrual',
+    'Estreñimiento', 'Evaluación preoperatoria', 'Fiebre', 'Golpe o caída', 'Gripe o resfrío', 'Herida o corte', 'Lectura de estudios',
+    'Lesión o erupción en la piel', 'Mareos o vértigo', 'Náuseas o vómitos', 'Palpitaciones', 'Picadura o mordedura',
+    'Renovación de receta', 'Sospecha de chikungunya', 'Sospecha de dengue', 'Tos',
+];
 const MAXIMO_SECCIONES_FICHA = 30;
 const MAXIMO_CAMPOS_SECCION = 60;
 
@@ -82,6 +93,11 @@ function normalizarFicha(array $entrada, array $base, bool $estricto): array
             $usados[$campo['id']] = true;
         }
         array_push($campos, ...camposPropiosFicha($recibidas[$definicion['id']]['fields'] ?? [], $usados, $estricto));
+        // El motivo de consulta y lo que se le agregue van siempre en mayúsculas.
+        if ($definicion['id'] === 'consulta') {
+            foreach ($campos as &$campo) if (in_array($campo['type'], ['text', 'textarea'], true)) $campo['value'] = mayusculasClinicas($campo['value']);
+            unset($campo);
+        }
         $secciones[] = ['id' => $definicion['id'], 'title' => $definicion['title'], 'fields' => $campos];
         unset($recibidas[$definicion['id']]);
     }

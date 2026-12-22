@@ -88,6 +88,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
 input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); width: 17px; height: 17px; }
 input[type="file"] { max-width: 100%; color: var(--muted); }
 input[data-uppercase], textarea[data-uppercase] { text-transform: uppercase; }
+/* Solo mientras se escribe: al salir del campo el valor queda en mayúsculas, con las unidades (mg, ml) intactas. */
+[data-mayusculas]:focus, .campos-mayusculas select { text-transform: uppercase; }
 label { font-weight: 700; color: var(--text); }
 small, .help-text { color: var(--muted); }
 
@@ -528,7 +530,7 @@ table { border-collapse: collapse; }
 .selector-paciente .campo { margin: 0; }
 .opciones-paciente { display: grid; gap: 4px; max-height: 260px; margin-top: 6px; padding: 6px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
 .opcion-paciente { display: grid; justify-content: stretch; gap: 2px; padding: 8px 10px; background: var(--surface); color: var(--text); text-align: left; }
-.opcion-paciente:hover, .opcion-paciente:focus-visible { transform: none; background: var(--primary-soft); color: var(--text); }
+.opcion-paciente:hover, .opcion-paciente:focus-visible, .opcion-paciente.activa { transform: none; background: var(--primary-soft); color: var(--text); }
 .opcion-paciente small { font-weight: 500; }
 .opcion-paciente.nueva { color: var(--primary); }
 .paciente-elegido { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--primary-soft); }
@@ -614,6 +616,7 @@ table { border-collapse: collapse; }
 .opciones-documento .help-text { margin: 7px 0 0; }
 .seccion-certificado { display: grid; gap: 7px; margin-bottom: 12px; }
 .seccion-certificado p { margin: 0; }
+.campos-mayusculas input:disabled { background: var(--surface-2); opacity: .5; cursor: not-allowed; }
 .texto-fijo { padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted); white-space: pre-line; }
 .bloque-receta { margin-bottom: 14px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
 .bloque-receta .campo:last-child { margin-bottom: 0; }
@@ -650,6 +653,7 @@ table { border-collapse: collapse; }
 .ficha-campos textarea { min-height: 62px; resize: none; overflow: hidden; }
 .ficha-campos :disabled { background: var(--surface-2); color: var(--text); opacity: 1; }
 .ficha-campos [aria-invalid="true"], #motivo[aria-invalid="true"] { border-color: var(--danger); }
+.motivos-frecuentes { max-width: 340px; }
 .etiqueta-dato { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .quitar-dato { min-height: 0; padding: 0 4px; background: transparent; color: var(--danger); font-size: .78rem; }
 .quitar-dato:hover { transform: none; background: transparent; color: var(--danger); text-decoration: underline; }
@@ -851,6 +855,7 @@ table { border-collapse: collapse; }
     .ficha-campos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .ficha-campos .dato-text { grid-column: 1 / -1; }
     .ficha-seccion .card-header { margin-bottom: 10px; }
+    .motivos-frecuentes { max-width: none; }
     .quitar-dato { min-height: 32px; padding: 0 8px; }
 }
 

@@ -84,7 +84,7 @@ function pintar() {
             <button type="button" class="btn-secondary" data-accion="imprimir" ${c.documentos.some(d => !d.anulado) || c.borrador ? '' : 'disabled title="Todavía no hay documentos"'}>Imprimir todo</button>
             <button type="button" class="btn-danger" data-accion="finalizar">Finalizar consulta</button></div>`}
         ${c.borrador ? '<p class="notice">La ficha médica tiene un borrador sin guardar.</p>' : ''}
-        ${c.documentos.length ? Consultorio.filasDocumentos(c.documentos) : '<p class="help-text">Todavía no hay documentos en esta consulta.</p>'}`;
+        ${c.documentos.length ? Consultorio.filasDocumentos(c.documentos, !soloLectura) : '<p class="help-text">Todavía no hay documentos en esta consulta.</p>'}`;
 }
 const nombrada = () => ({ id_consulta: actual.consulta.id_consulta, paciente: actual.paciente });
 
