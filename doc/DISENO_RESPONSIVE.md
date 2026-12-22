@@ -157,6 +157,7 @@ Usar siempre la misma estructura; el tamaño en celular sale solo:
   arranca en +595), número y botón de WhatsApp. Se guarda como `+595981123456`. El formato de cada país
   está en `paises.formato_celular` (sin el prefijo) y el ejemplo en `ejemplo_celular`; se valida igual
   en la pantalla y en el servidor (`exigirCelular()`).
+  La lista cerrada muestra solo el prefijo; abierta, el prefijo y el país.
 - **WhatsApp:** un celular de solo lectura se muestra con `Consultorio.enlaceWhatsapp(telefono, texto)`
   dentro de `listaDatos()`. Sin texto, solo saluda; para un turno, `Consultorio.mensajeAgendamiento(a)`.
 - **Lista larga para elegir:** `Consultorio.listaConBuscador()` en lugar de un `<select>`: se escribe

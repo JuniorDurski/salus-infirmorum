@@ -510,8 +510,13 @@ table { border-collapse: collapse; }
 .campo-con-boton { display: flex; gap: 6px; }
 .campo-con-boton input { flex: 1 1 0; min-width: 0; }
 .campo-con-boton button { flex: 0 0 auto; }
-.campo-telefono { display: flex; gap: 6px; }
-.campo-telefono select { flex: 0 0 82px; min-width: 0; }
+.campo-telefono { position: relative; display: flex; gap: 6px; }
+/* La lista cerrada tapa su propio texto con el prefijo; abierta muestra prefijo y país. */
+.prefijo-elegido { position: absolute; left: 0; top: 0; bottom: 0; width: 88px; padding: 0 12px 0 13px; display: flex; align-items: center; justify-content: space-between; color: var(--text); pointer-events: none; }
+.prefijo-elegido::after { content: ''; width: 6px; height: 6px; margin-top: -3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.campo-telefono select, .campo-telefono select:focus { appearance: none; color: transparent; }
+.campo-telefono select option { color: var(--text); background: var(--surface); }
+.campo-telefono select { flex: 0 0 88px; min-width: 0; }
 .campo-telefono input { flex: 1 1 0; min-width: 0; }
 .campo-telefono input[aria-invalid] { border-color: var(--danger); }
 .btn-whatsapp { flex: 0 0 44px; padding: 0; background: var(--surface); border-color: var(--border); color: var(--whatsapp); }
@@ -541,6 +546,7 @@ table { border-collapse: collapse; }
 .opcion-paciente { display: grid; justify-content: stretch; gap: 2px; padding: 8px 10px; background: var(--surface); color: var(--text); text-align: left; }
 .opcion-paciente:hover, .opcion-paciente:focus-visible, .opcion-paciente.activa { transform: none; background: var(--primary-soft); color: var(--text); }
 .opcion-paciente small { font-weight: 500; }
+.opcion-paciente small b, .paciente-elegido small b { font-weight: 750; color: var(--text); }
 .opcion-paciente.nueva { color: var(--primary); }
 .paciente-elegido { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--primary-soft); }
 .paciente-elegido small { display: block; margin-top: 2px; }
