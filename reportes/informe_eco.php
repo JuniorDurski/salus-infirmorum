@@ -253,7 +253,7 @@ function htmlDatosPacienteEco(array $paciente): string
     return '<table class="eco-patient">
             <tr><td><span class="eco-label">PACIENTE:</span> ' . ecoHtml($paciente['nombre']) . '</td><td class="right"><span class="eco-label">FECHA:</span> ' . ecoHtml($paciente['fecha']) . '</td></tr>
             <tr><td><table class="eco-ci-age"><tr>
-                <td><span class="eco-label">CI:</span> ' . ecoHtml($paciente['ci']) . '</td>
+                <td><span class="eco-label">' . etiquetaDocumento($paciente['ci'], 'CI', 'DOCUMENTO') . ':</span> ' . ecoHtml($paciente['ci']) . '</td>
                 <td><span class="eco-label">EDAD:</span> ' . ecoHtml($paciente['edad']) . ' AÑOS</td>
             </tr></table></td><td class="right"><span class="eco-label">CÓDIGO:</span> ' . ecoHtml($paciente['codigo_paciente']) . '</td></tr>
         </table>';

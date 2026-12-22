@@ -85,9 +85,11 @@ foreach ($pacientes as $indice => $paciente) {
     $fecha = htmlspecialchars((string) $paciente['fecha'], ENT_QUOTES, 'UTF-8');
     $edad = htmlspecialchars((string) $paciente['edad'], ENT_QUOTES, 'UTF-8');
     $documento = htmlspecialchars((string) $paciente['ci'], ENT_QUOTES, 'UTF-8');
+    $etiquetaDocumento = etiquetaDocumento($paciente['ci'], 'CI', 'DOCUMENTO');
+    $anchoEtiqueta = $etiquetaDocumento === 'CI' ? 9 : 18; // "DOCUMENTO" necesita más lugar.
     $codigo = htmlspecialchars(trim((string) ($paciente['codigo_paciente'] ?? '')), ENT_QUOTES, 'UTF-8');
     // Siempre hay código: el cargado a mano o el generado "NNN-ID".
-    $celdaCodigo = '<td class="rx-patient-secondary-label" width="9%"><b>COD</b></td><td class="rx-patient-secondary-separator" width="3%">:</td><td class="rx-patient-secondary-value" width="33%">' . $codigo . '</td>';
+    $celdaCodigo = '<td class="rx-patient-secondary-label" style="width:' . $anchoEtiqueta . '%;"><b>COD</b></td><td class="rx-patient-secondary-separator" width="3%">:</td><td class="rx-patient-secondary-value" style="width:' . (42 - $anchoEtiqueta) . '%;">' . $codigo . '</td>';
 
     $html = $membrete . '
         <div class="rx-content">
@@ -107,9 +109,9 @@ foreach ($pacientes as $indice => $paciente) {
                 <td class="rx-patient-label" width="35%"><b>EDAD</b></td>
                 <td class="rx-patient-separator" width="3%">:</td>
                 <td class="rx-patient-value" width="17%">' . $edad . ' AÑOS</td>
-                <td class="rx-patient-secondary-label" width="9%"><b>CI</b></td>
+                <td class="rx-patient-secondary-label" style="width:' . $anchoEtiqueta . '%;"><b>' . $etiquetaDocumento . '</b></td>
                 <td class="rx-patient-secondary-separator" width="3%">:</td>
-                <td class="rx-patient-secondary-value" width="33%">' . $documento . '</td>
+                <td class="rx-patient-secondary-value" style="width:' . (42 - $anchoEtiqueta) . '%;">' . $documento . '</td>
             </tr>
         </table>
         <div class="rx-patient-rule"></div>

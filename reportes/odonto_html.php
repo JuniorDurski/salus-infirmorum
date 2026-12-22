@@ -55,15 +55,18 @@ function cabeceraProfesionalOdontoHtml(string $titulo): string
 
 function datosPacienteOdontoHtml(array $paciente): string
 {
+    // "DOCUMENTO" necesita más lugar que "C.I.".
+    $etiqueta = etiquetaDocumento($paciente['ci'], 'C.I.', 'DOCUMENTO');
+    $anchos = $etiqueta === 'C.I.' ? [7, 19, 10, 13, 10, 17, 11, 13] : [17, 14, 10, 12, 10, 14, 11, 12];
     return '<table class="od-patient od-patient-name"><tr>'
         . '<td class="od-name-label" width="28%">NOMBRE Y APELLIDO:</td>'
         . '<td class="od-value" width="72%">' . odontoHtml($paciente['nombre']) . '</td>'
         . '</tr></table>'
         . '<table class="od-patient od-patient-meta"><tr>'
-        . '<td width="7%">C.I.:</td><td class="od-value" width="19%">' . odontoHtml($paciente['ci']) . '</td>'
-        . '<td class="od-age-label" width="10%">EDAD:</td><td class="od-value" width="13%">' . odontoHtml($paciente['edad']) . ' AÑOS</td>'
-        . '<td class="od-date-label" width="10%">FECHA:</td><td class="od-value" width="17%">' . odontoHtml($paciente['fecha']) . '</td>'
-        . '<td class="od-code-label" width="11%">CÓDIGO:</td><td class="od-value" width="13%">' . odontoHtml($paciente['codigo_paciente'] ?? '') . '</td>'
+        . '<td width="' . $anchos[0] . '%">' . $etiqueta . ':</td><td class="od-value" width="' . $anchos[1] . '%">' . odontoHtml($paciente['ci']) . '</td>'
+        . '<td class="od-age-label" width="' . $anchos[2] . '%">EDAD:</td><td class="od-value" width="' . $anchos[3] . '%">' . odontoHtml($paciente['edad']) . ' AÑOS</td>'
+        . '<td class="od-date-label" width="' . $anchos[4] . '%">FECHA:</td><td class="od-value" width="' . $anchos[5] . '%">' . odontoHtml($paciente['fecha']) . '</td>'
+        . '<td class="od-code-label" width="' . $anchos[6] . '%">CÓDIGO:</td><td class="od-value" width="' . $anchos[7] . '%">' . odontoHtml($paciente['codigo_paciente'] ?? '') . '</td>'
         . '</tr></table>';
 }
 

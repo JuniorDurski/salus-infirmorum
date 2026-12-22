@@ -38,7 +38,7 @@ function certificadoHtml(array $plantilla, array $paciente, array $resultado, ?a
 function datosPostulanteCertificadoHtml(array $paciente): string
 {
     $filas = [
-        [['C.I. Nº', $paciente['ci']], ['Fecha de nacimiento', $paciente['fecha_nacimiento'] ?? '']],
+        [[etiquetaDocumento($paciente['ci'], 'C.I. Nº'), $paciente['ci']], ['Fecha de nacimiento', $paciente['fecha_nacimiento'] ?? '']],
         [['Código', $paciente['codigo_paciente'] ?? ''], ['Edad', $paciente['edad'] . ' años']],
     ];
     $celda = 'padding:1.7mm 0; vertical-align:middle;';

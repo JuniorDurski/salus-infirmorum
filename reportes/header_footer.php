@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../backend/documento_identidad.php';
+
 /* ===========================
    PIE DE PÁGINA DEL PDF
 =========================== */
@@ -56,7 +58,7 @@ function headerPaciente($p) {
                 <td style="width:240px" ><strong>Codigo:</strong> '.$p["id"].'</td>
             </tr>
             <tr>
-                <td><strong>C.I.:</strong> '.$p["ci"].'</td>
+                <td><strong>'.etiquetaDocumento($p["ci"], 'C.I.').':</strong> '.$p["ci"].'</td>
                 <td><strong>Edad:</strong> '.$p["edad"].'</td>
                 <td><strong>Sexo:</strong> '.$p["sexo"].'</td>
                 <td><strong>Fecha:</strong> '.$p["fecha"].'</td>

@@ -90,7 +90,7 @@ foreach ($pacientes as $indice => $paciente) {
         . '<table class="au-data">'
         . filaAudiometria('FECHA:', $fecha)
         . filaAudiometria('NOMBRE Y APELLIDO', $paciente['nombre'])
-        . filaAudiometria('NÚMERO DE CÉDULA', $paciente['ci'])
+        . filaAudiometria(etiquetaDocumento($paciente['ci'], 'NÚMERO DE CÉDULA', 'NÚMERO DE DOCUMENTO'), $paciente['ci'])
         . filaAudiometria('FECHA DE NACIMIENTO', $nacimientos[$idPaciente] ?? '')
         . filaAudiometria('EDAD', $paciente['edad'], 8.5)
         . filaAudiometria('CÓDIGO', $paciente['codigo_paciente'])

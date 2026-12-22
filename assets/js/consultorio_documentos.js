@@ -217,6 +217,7 @@
         const dato = clave => String(valores[clave] ?? '').trim();
         return texto
             .replace(/\[\[([\s\S]*?)\]\]/g, (_, tramo) => [...tramo.matchAll(/\{\{\s*([a-z0-9_.]+)\s*\}\}/g)].some(m => !dato(m[1])) ? '' : tramo)
+            .replace(/C\.\s?I\.(?=\s*N[°º]\s*\{\{\s*([a-z0-9_.]+)\s*\}\})/g, (cedula, clave) => /^[\d.\s]*$/.test(dato(clave)) ? cedula : 'Documento')
             .replace(/\{\{\s*([a-z0-9_.]+)\s*\}\}(?=([\s\S]?))/g, (_, clave, sigue) => {
                 const valor = /^\d{4}-\d{2}-\d{2}$/.test(dato(clave)) ? C.fecha(dato(clave)) : dato(clave);
                 return sigue === '.' || sigue === ',' ? valor.replace(/[\s.,;]+$/, '') : valor;

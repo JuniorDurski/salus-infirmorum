@@ -120,7 +120,7 @@ function htmlInformeCardio(array $plantilla, array $paciente, array $resultado, 
         ['FECHA', $paciente['fecha']],
         ['PACIENTE', mb_strtoupper((string) $paciente['nombre'], 'UTF-8')],
         ['EDAD', $paciente['edad'] . ' AÑOS'],
-        ['CI', $paciente['ci']],
+        [etiquetaDocumento($paciente['ci'], 'CI', 'DOCUMENTO'), $paciente['ci']],
         ['CÓDIGO', $paciente['codigo_paciente']],
     ];
     $parametros = [];

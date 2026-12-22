@@ -69,8 +69,8 @@ foreach ($pacientes as $paciente) {
         'codigo_completo' => rotuloHtml((string) ($paciente['codigo_paciente'] ?? '')),
         'codigo_disersanfa' => rotuloHtml($codigoManual !== '' ? $codigoManual : 'SIN CODIGO'),
         'nombre' => rotuloHtml($paciente['nombre']),
-        'cedula' => 'C.I.: ' . rotuloHtml(formatearCedulaRotulo((string) $paciente['ci'])),
-        'cedula_disersanfa' => 'CI Nº ' . rotuloHtml(formatearCedulaRotulo((string) $paciente['ci'])),
+        'cedula' => etiquetaDocumento($paciente['ci'], 'C.I.') . ': ' . rotuloHtml(formatearCedulaRotulo((string) $paciente['ci'])),
+        'cedula_disersanfa' => etiquetaDocumento($paciente['ci'], 'CI') . ' Nº ' . rotuloHtml(formatearCedulaRotulo((string) $paciente['ci'])),
     ];
     $lineas = '';
     foreach ($formato['campos'] as $campo) {

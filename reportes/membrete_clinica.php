@@ -4,6 +4,8 @@
  * Membrete y fuentes compartidos por los informes ECO y de audiometría.
  */
 
+require_once __DIR__ . '/../backend/documento_identidad.php';
+
 /** Agrega Times New Roman y Calibri de Windows a la configuración de mPDF, si existen. */
 function configurarFuentesInforme(array $configuracion): array
 {

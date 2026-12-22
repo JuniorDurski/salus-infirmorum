@@ -56,30 +56,30 @@ function tituloDocumentoHtml(string $titulo, string $fecha, string $etiqueta = '
 /** Nombre en una línea y los demás datos en otra. La ficha agrega celular y dirección. */
 function datosPacienteHtml(array $paciente, bool $conContacto): string
 {
-    // Cada línea: [etiqueta, ancho, dato, ancho]. Es una tabla propia para que tenga sus columnas.
-    $lineas = [
-        [['Paciente', 9, mb_strtoupper($paciente['nombre'], 'UTF-8'), 91]],
-        [
-            ['C.I. N°', 9, formatearDocumento($paciente['documento']), 16], ['Edad', 6, $paciente['edad'], 18],
-            ['Fecha de nacimiento', 20, fechaPantalla($paciente['fecha_nacimiento']), 13], ['Sexo', 6, $paciente['sexo'], 12],
-        ],
-    ];
-    if ($conContacto) $lineas[] = [['Celular', 9, $paciente['telefono'] ?: '—', 17], ['Dirección', 9, $paciente['direccion'] ?: '—', 65]];
+    // Una sola tabla: Edad y Dirección empiezan en la misma columna. Lo que sigue a la edad va
+    // en la misma celda, con una separación fija, para que quede parejo con cualquier dato.
+    $dato = static fn(string $etiqueta, string $valor, float $letra = 10.5): string =>
+        $etiqueta . '&nbsp;&nbsp; <strong style="font-size:' . $letra . 'pt;">' . docEscapar($valor) . '</strong>';
+    $hueco = '<span class="doc-hueco">' . str_repeat('&nbsp;', 12) . '</span> ';
+    $nombre = mb_strtoupper($paciente['nombre'], 'UTF-8');
+    $direccion = $paciente['direccion'] ?? '' ?: '—';
+    $filas = [[
+        etiquetaDocumento($paciente['documento'], 'C.I. N°'), formatearDocumento($paciente['documento']),
+        $dato('Edad', $paciente['edad']) . $hueco . $dato('Fecha de nacimiento', fechaPantalla($paciente['fecha_nacimiento'])) . $hueco . $dato('Sexo', $paciente['sexo']),
+    ]];
+    // Una dirección larga va con letra más chica para no ocupar otra línea.
+    if ($conContacto) $filas[] = ['Celular', $paciente['telefono'] ?? '' ?: '—', $dato('Dirección', $direccion, mb_strlen($direccion) > 40 ? 9.5 : 10.5)];
 
-    $html = '';
-    foreach ($lineas as $i => $datos) {
-        $celda = 'border-top:' . ($i === 0 ? '0.35' : '0.15') . 'mm solid #000;' . ($i === count($lineas) - 1 ? ' border-bottom:0.35mm solid #000;' : '')
-            . ' padding:0.9mm 0; vertical-align:middle;';
-        $html .= '<table class="doc-paciente" style="border-collapse:collapse; color:#000; ' . FUENTE_DOCUMENTO . ' margin:0; table-layout:fixed; width:100%;"><tr>';
-        foreach ($datos as [$etiqueta, $anchoEtiqueta, $dato, $anchoDato]) {
-            // Un dato largo va con letra más chica para no ocupar otra línea.
-            $letra = $i === 0 ? (mb_strlen($dato) > 55 ? 9.5 : 12.5) : (mb_strlen($dato) > 40 ? 9.5 : 10.5);
-            $html .= '<td width="' . $anchoEtiqueta . '%" style="' . $celda . ' font-size:10pt;">' . $etiqueta . '</td>'
-                . '<td width="' . $anchoDato . '%" style="' . $celda . ' font-size:' . $letra . 'pt; font-weight:bold;">' . docEscapar($dato) . '</td>';
-        }
-        $html .= '</tr></table>';
+    $celda = 'font-size:10pt; padding:0.9mm 0; vertical-align:middle; border-top:';
+    $html = '<table class="doc-paciente" style="border-bottom:0.35mm solid #000; border-collapse:collapse; color:#000; ' . FUENTE_DOCUMENTO . ' margin:0; table-layout:fixed; width:100%;">'
+        . '<tr><td width="11%" style="' . $celda . '0.35mm solid #000;">Paciente</td>'
+        . '<td colspan="2" style="' . $celda . '0.35mm solid #000; font-size:' . (mb_strlen($nombre) > 55 ? 9.5 : 12.5) . 'pt; font-weight:bold;">' . docEscapar($nombre) . '</td></tr>';
+    foreach ($filas as [$etiqueta, $valor, $resto]) {
+        $html .= '<tr><td width="11%" style="' . $celda . '0.15mm solid #000;">' . $etiqueta . '</td>'
+            . '<td width="18%" style="' . $celda . '0.15mm solid #000; font-size:10.5pt; font-weight:bold;">' . docEscapar($valor) . '</td>'
+            . '<td width="71%" style="' . $celda . '0.15mm solid #000;">' . $resto . '</td></tr>';
     }
-    return $html;
+    return $html . '</table>';
 }
 
 /** Certificado o constancia: texto final guardado, justificado y en mayúsculas. */
@@ -231,6 +231,6 @@ function paginaDocumentoHtml(array $documento): string
         . '<style>html { background:#fff; } body { box-sizing:border-box; margin:0 auto; max-width:190mm; padding:7mm; overflow-wrap:anywhere; }
             .aviso { border:0.4mm solid #000; font-weight:bold; margin:0 0 4mm; padding:2mm; text-align:center; }
             @media (max-width:560px) { body { padding:4mm; font-size:10.5pt; }
-                .doc-paciente tr { display:block; border-top:0.15mm solid #000; padding:1mm 0; } .doc-paciente td { border:0 !important; display:inline; margin-right:1.5mm; } }</style></head><body>'
+                .doc-paciente tr { display:block; border-top:0.15mm solid #000; padding:1mm 0; } .doc-paciente td { border:0 !important; display:inline; margin-right:1.5mm; } .doc-hueco { display:none; } }</style></head><body>'
         . $avisos . $cuerpo . '</body></html>';
 }

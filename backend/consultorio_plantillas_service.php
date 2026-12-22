@@ -100,6 +100,9 @@ function resolverTextoPlantilla(string $texto, array $valores): string
         foreach ($claves[1] as $clave) if ($vacio($clave)) return '';
         return $tramo[1];
     }, $texto);
+    // "C.I. N°" delante de un documento con letras pasa a "Documento N°".
+    $texto = preg_replace_callback('/C\.\s?I\.(?=\s*N[°º]\s*\{\{\s*([a-z0-9_.]+)\s*\}\})/u',
+        static fn(array $dato): string => etiquetaDocumento($valores[$dato[1]] ?? '', $dato[0]), $texto);
     $texto = preg_replace_callback('/\{\{\s*([a-z0-9_.]+)\s*\}\}(?=(.?))/su', static function (array $dato) use ($valores): string {
         $valor = trim((string) ($valores[$dato[1]] ?? ''));
         if (esFechaIso($valor)) $valor = fechaPantalla($valor);

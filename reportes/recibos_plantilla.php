@@ -160,7 +160,7 @@ function reciboHtml(array $recibo, string $fechaImpresion, int $idImpresor): str
         . '<tr><td colspan="3" class="cuerpo"><table class="campos">'
         . '<tr><td class="etiqueta">Recibí de:</td><td class="valor">' . h($registro['nombre'] ?? '') . '</td>'
         . '<td class="etiqueta-der">Fecha realizada:</td><td class="valor-der">' . fechaRecibo($registro['fecha_estudio'] ?? '') . '</td></tr>'
-        . '<tr><td class="etiqueta">C.I. Nº:</td><td class="valor">' . h(cedulaRecibo((string) ($registro['documento'] ?? ''))) . '</td>'
+        . '<tr><td class="etiqueta">' . etiquetaDocumento($registro['documento'] ?? '', 'C.I. Nº') . ':</td><td class="valor">' . h(cedulaRecibo((string) ($registro['documento'] ?? ''))) . '</td>'
         . '<td class="etiqueta-der">Fecha de pago:</td><td class="valor-der">' . fechaRecibo($recibo['fecha_pago']) . '</td></tr>'
         . '<tr><td class="etiqueta">La suma de:</td><td class="valor" colspan="3">GUARANÍES ' . h(recibosNumeroEnLetras((int) round($monto))) . '</td></tr>'
         . '<tr><td class="etiqueta">En concepto de:</td><td class="valor" colspan="3">' . h($recibo['descripcion']) . '</td></tr>'

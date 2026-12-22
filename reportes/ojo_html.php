@@ -30,7 +30,7 @@ function informeAgudezaVisualHtml(array $paciente, array $resultado): string
         . '<div class="ojo-visual-title">INFORME DE AGUDEZA VISUAL</div>'
         . '<table class="ojo-table">'
         . filaDatoAgudezaOjo('Nombre', $paciente['nombre'])
-        . filaDatoAgudezaOjo('Cédula de Identidad', $paciente['ci'])
+        . filaDatoAgudezaOjo(etiquetaDocumento($paciente['ci'], 'Cédula de Identidad'), $paciente['ci'])
         . filaDatoAgudezaOjo('Edad', (string) $paciente['edad'] . ' años')
         . filaDatoAgudezaOjo('Fecha', $paciente['fecha'])
         . filaDatoAgudezaOjo('Código', $paciente['codigo_paciente'] ?? '')

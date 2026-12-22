@@ -2,6 +2,7 @@
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 require_once __DIR__ . '/../mpdf/vendor/autoload.php';
 require_once __DIR__ . '/../backend/conexion.php';
+require_once __DIR__ . '/../backend/documento_identidad.php';
 
 include     __DIR__ . '/../backend/calculo_laboratorio.php';
 
@@ -115,7 +116,7 @@ foreach ($pacientes as $p) {
         </tr>
 
         <tr>
-            <td class="label">Cédula:</td>
+            <td class="label">'.etiquetaDocumento($p["ci"], 'Cédula').':</td>
             <td class="valor">'.htmlspecialchars($p["ci"]).'</td>
         </tr>
 

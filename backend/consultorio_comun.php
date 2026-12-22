@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/auditoria_service.php';
+require_once __DIR__ . '/documento_identidad.php';
 
 /** Error que se le puede mostrar al usuario. $datos viaja en la respuesta (p. ej. un código). */
 class ErrorConsultorio extends RuntimeException
