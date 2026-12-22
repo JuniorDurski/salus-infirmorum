@@ -14,7 +14,7 @@ responderAccion(static function () use ($conexion): array {
         'hoy', 'entrada' => 'agendamientos.entrada',
         default => throw new ErrorConsultorio('Operación no válida.', 400),
     };
-    // Los catálogos también los usa quien solo registra entradas o agenda desde Pacientes.
+    // Los catálogos también los usa quien solo registra ingresos o agenda desde Pacientes.
     $identidad = $q === 'catalogos'
         ? requerirAlgunPermiso($conexion, ['agendamientos.ver', 'agendamientos.editar', 'agendamientos.entrada'], true)
         : requerirAutenticacion($conexion, $permiso, true);

@@ -9,7 +9,7 @@ include 'consultorio_scripts.php';
 ?>
 
 <div class="page-header">
-    <div><span class="eyebrow">Consultorio</span><h1>Pacientes</h1><p>Datos, historial médico, entradas y agendamientos.</p></div>
+    <div><span class="eyebrow">Consultorio</span><h1>Pacientes</h1><p>Datos, historial médico, ingresos y agendamientos.</p></div>
     <div class="acciones-pagina">
         <input id="filtroPacientes" type="search" data-texto-movil="Nombre, CI o celular" placeholder="Buscar nombre, documento o celular…">
         <?php if ($puedeExportar): ?><div class="menu-exportar" data-menu-impresion="Exportar">
@@ -88,7 +88,7 @@ tabla.addEventListener('click', evento => {
         ['Visualizar datos', () => Consultorio.verPaciente(id, { alEditar: editar }).catch(error => Salus.toast(error.message, 'error'))],
         permisos['pacientes.editar'] && ['Editar', editar],
         permisos['historial_medico.ver'] && ['Ver historial médico', () => Consultorio.abrirHistorial(id, p.nombre)],
-        activo && permisos['agendamientos.entrada'] && ['Registrar entrada', () => Consultorio.abrirEntrada({ paciente: p, alGuardar: recargar })],
+        activo && permisos['agendamientos.entrada'] && ['Registrar ingreso', () => Consultorio.abrirEntrada({ paciente: p, alGuardar: recargar })],
         activo && permisos['agendamientos.editar'] && ['Registrar agendamiento', () => Consultorio.abrirAgendamiento({ paciente: p, alGuardar: recargar })],
         permisos['pacientes.editar'] && (activo ? ['Desactivar', () => cambiarEstado(p, 0), 'peligro'] : ['Activar', () => cambiarEstado(p, 1)])
     ]);

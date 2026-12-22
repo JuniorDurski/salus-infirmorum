@@ -1,6 +1,6 @@
 /*
  * Componentes comunes del consultorio: ventanas, menú de acciones, impresión y los
- * formularios de paciente, agendamiento y entrada. Cada ventana se crea la primera vez que
+ * formularios de paciente, agendamiento e ingreso. Cada ventana se crea la primera vez que
  * se usa, así cualquier pantalla puede abrirlas sin repetir su HTML.
  */
 (function () {
@@ -138,7 +138,7 @@
     }
     const campo = (ref, etiqueta, control, ayuda = '', clase = '') =>
         `<div class="campo ${clase}" data-campo="${ref}"><label>${etiqueta}</label>${control}${ayuda ? `<small>${ayuda}</small>` : ''}</div>`;
-    const textoEntrada = '<span class="solo-pc">Registrar entrada</span><span class="solo-movil">Entrada</span>';
+    const textoEntrada = '<span class="solo-pc">Registrar ingreso</span><span class="solo-movil">Ingreso</span>';
     const botonCancelar = '<button type="button" class="btn-secondary" data-cerrar>Cancelar</button>';
 
     /** Pide un texto (por ejemplo, un motivo). Devuelve null si se cancela. */
@@ -787,7 +787,7 @@
                     ${campo('duracion_min', 'Duración (minutos) *', '<input type="number" min="5" max="480" step="5" required inputmode="numeric" title="La duración debe ser de 5 a 480 minutos, de 5 en 5.">')}
                     ${campo('observaciones', 'Observaciones', '<textarea maxlength="500" rows="2"></textarea>', '', 'full')}
                 </div>`,
-            pie: `${botonCancelar}<button type="button" class="btn-secondary" data-ref="entrada" title="El paciente ya está en la clínica: registra su llegada ahora">${textoEntrada}</button><button type="submit" data-ref="guardar">Guardar</button>`,
+            pie: `${botonCancelar}<button type="button" class="btn-secondary" data-ref="entrada" title="El paciente ya está en la clínica: registra ahora una consulta sin agendar">${textoEntrada}</button><button type="submit" data-ref="guardar">Guardar</button>`,
             alEnviar: guardarAgenda
         });
         ventana.refs.telefono.required = true;
@@ -815,18 +815,12 @@
         const { paciente } = await pedir('backend/pacientesDAO.php?q=guardar', { documento, nombre, fecha_nacimiento, es_femenino, telefono });
         pacienteAgenda.elegir(paciente);
     }
-    /** El paciente ya está en la clínica. Si hoy tiene un turno, se pregunta si vino por ese. */
+    /** El paciente ya está en la clínica: consulta sin agendar, aparte de los turnos que tenga hoy. */
     async function entradaDesdeAgenda() {
         const { alGuardar } = trabajoAgenda, { refs } = ventanaAgenda;
-        if (pacienteAgenda.valor && refs.fecha.value !== refs.fecha.min && !confirm('La entrada se registra con la fecha y la hora de ahora, no con las del formulario. ¿Continuar?')) return;
+        if (pacienteAgenda.valor && refs.fecha.value !== refs.fecha.min && !confirm('El ingreso se registra con la fecha y la hora de ahora, no con las del formulario. ¿Continuar?')) return;
         await asegurarPaciente();
-        const { id_paciente, telefono, id_profesional, observaciones } = leerAgenda(), paciente = pacienteAgenda.valor;
-        const { agendamientos } = await pedir(`backend/agendamientosDAO.php?q=hoy&id_paciente=${Number(id_paciente)}`);
-        if (agendamientos.length) {
-            ventanaAgenda.cerrar();
-            await abrirEntrada({ paciente, profesional: id_profesional, observaciones, telefono, alGuardar });
-            return;
-        }
+        const { id_paciente, telefono, id_profesional, observaciones } = leerAgenda();
         const respuesta = await pedir('backend/agendamientosDAO.php?q=entrada', { id_paciente, id_profesional, observaciones, telefono });
         avisarEntrada(respuesta.agendamiento);
         ventanaAgenda.cerrar();
@@ -851,61 +845,49 @@
         alGuardar(respuesta.agendamiento);
     }
 
-    /* ---------- Entrada ---------- */
+    /* ---------- Ingreso y llegada ---------- */
 
     let ventanaEntrada = null, trabajoEntrada = null;
-    /** Registra la llegada del paciente, con o sin agendamiento previo. */
-    async function abrirEntrada({ paciente, idAgendamiento = 0, profesional = '', observaciones = '', telefono = null, alGuardar = () => {} }) {
+    /**
+     * Con turno, registra la llegada del paciente a ese turno. Sin turno, registra un ingreso: una
+     * consulta sin agendar, que no toca los turnos que el paciente tenga hoy.
+     */
+    async function abrirEntrada({ paciente, turno = null, alGuardar = () => {} }) {
         ventanaEntrada ??= crearVentana({
-            antetitulo: 'Registrar entrada',
             cuerpo: `<div data-ref="previos"></div>${campo('id_profesional', 'Profesional que lo atenderá', '<select></select>')}
                 ${campo('observaciones', 'Observaciones', '<textarea maxlength="500" rows="2"></textarea>')}
                 <p class="help-text" data-ref="ayuda"></p>`,
-            pie: `${botonCancelar}<button type="submit">Registrar entrada</button>`,
+            pie: `${botonCancelar}<button type="submit" data-ref="guardar"></button>`,
             alEnviar: guardarEntrada
         });
         const { refs } = ventanaEntrada;
-        let datos, previos;
+        let datos, previos = [];
         try {
-            [datos, { agendamientos: previos }] = await Promise.all([catalogos(), pedir(`backend/agendamientosDAO.php?q=hoy&id_paciente=${Number(paciente.id_paciente)}`)]);
+            [datos, { agendamientos: previos }] = await Promise.all([catalogos(), turno ? { agendamientos: [] } : pedir(`backend/agendamientosDAO.php?q=hoy&id_paciente=${Number(paciente.id_paciente)}`)]);
         } catch (error) { Salus.toast(error.message, 'error'); return; }
-        const usables = previos.filter(a => !a.llegada && ['PENDIENTE', 'CONFIRMADO'].includes(a.estado_codigo));
-        const llegados = previos.filter(a => a.llegada);
-        trabajoEntrada = { paciente, alGuardar, usables, telefono };
+        trabajoEntrada = { paciente, turno, alGuardar };
+        refs.antetitulo.textContent = refs.guardar.textContent = turno ? 'Registrar llegada' : 'Registrar ingreso';
         refs.titulo.textContent = paciente.nombre;
-        refs.observaciones.value = observaciones;
+        refs.observaciones.value = turno?.observaciones ?? '';
         llenarProfesionales(refs.id_profesional, datos);
-        if (!datos.solo_propios) refs.id_profesional.value = Number(profesional) || '';
+        if (!datos.solo_propios) refs.id_profesional.value = turno?.id_profesional ?? '';
         refs.ayuda.textContent = datos.solo_propios ? 'El paciente aparecerá en su Consultorio.'
             : 'El paciente aparecerá en el Consultorio del profesional. Sin asignar, aparece en el de todos y queda a cargo de quien lo atienda.';
-        refs.previos.innerHTML = llegados.map(a => `<p class="notice">Ya registró su entrada a las ${escapar(a.llegada)} (${escapar(a.profesional)}, ${escapar(a.estado)}).</p>`).join('')
-            + (usables.length ? `<fieldset class="opciones-entrada"><legend>Agendamientos de hoy</legend>${usables.map(a => `<label><input type="radio" name="agendamientoEntrada" value="${Number(a.id_agendamiento)}">
-                <span><strong>Vino por su turno de las ${escapar(a.hora)}</strong><small>${escapar(a.profesional)} · ${escapar(a.estado)}${a.observaciones ? ` · ${escapar(a.observaciones)}` : ''}</small></span></label>`).join('')}
-                ${datos.solo_propios ? '' : `<label><input type="radio" name="agendamientoEntrada" value="0"><span><strong>Vino por otra consulta</strong><small>${usables.length > 1 ? 'Los turnos quedan como están' : `El turno de las ${escapar(usables[0].hora)} queda ${escapar(usables[0].estado.toLowerCase())}`}</small></span></label>`}</fieldset>`
-                : llegados.length ? '' : '<p class="notice">No tiene un agendamiento para hoy: se creará uno, ya confirmado.</p>');
-        refs.previos.onchange = evento => {
-            const a = usables.find(x => Number(x.id_agendamiento) === Number(evento.target.value));
-            if (a && !datos.solo_propios) refs.id_profesional.value = a.id_profesional ?? '';
-        };
-        const primero = refs.previos.querySelector(`input[value="${Number(idAgendamiento)}"]`) || refs.previos.querySelector('input');
-        if (primero) { primero.checked = true; refs.previos.onchange({ target: primero }); }
+        refs.previos.innerHTML = turno ? `<p class="notice">Turno de hoy a las ${escapar(turno.hora)}.</p>`
+            : previos.map(a => `<p class="notice">${a.llegada ? `Ya está en la clínica desde las ${escapar(a.llegada)}` : `Tiene un turno hoy a las ${escapar(a.hora)}`} (${escapar(a.profesional)}).${a.llegada ? '' : ' Si vino por ese turno, registre su llegada desde Agendamiento.'}</p>`).join('');
         ventanaEntrada.abrir();
     }
-    const avisarEntrada = a => Salus.toast(a.id_profesional ? `Entrada registrada con ${a.profesional}.` : 'Entrada registrada, sin profesional asignado.');
+    const avisarEntrada = (a, esTurno = false) => {
+        const texto = esTurno ? 'Llegada registrada' : 'Ingreso registrado';
+        Salus.toast(a.id_profesional ? `${texto} con ${a.profesional}.` : `${texto}, sin profesional asignado.`);
+    };
     async function guardarEntrada() {
-        const { refs } = ventanaEntrada, { paciente, alGuardar, usables, telefono } = trabajoEntrada;
-        const elegido = refs.previos.querySelector('input:checked')?.value;
-        // Con el mismo profesional sería el mismo turno: el servidor no crea otro.
-        const mismo = elegido === '0' && usables.find(a => String(a.id_profesional ?? '') === refs.id_profesional.value);
-        if (mismo) {
-            refs.id_profesional.focus();
-            throw new Error(`Elija qué profesional lo atenderá por la otra consulta: ${mismo.id_profesional ? `con ${mismo.profesional}` : 'sin asignar'} ya tiene el turno de las ${mismo.hora}.`);
-        }
+        const { refs } = ventanaEntrada, { paciente, turno, alGuardar } = trabajoEntrada;
         const respuesta = await pedir('backend/agendamientosDAO.php?q=entrada', {
-            id_paciente: paciente.id_paciente, id_agendamiento: elegido || 0,
-            id_profesional: refs.id_profesional.value, observaciones: refs.observaciones.value.trim(), ...(telefono ? { telefono } : {})
+            id_paciente: paciente.id_paciente, id_agendamiento: turno?.id_agendamiento ?? 0,
+            id_profesional: refs.id_profesional.value, observaciones: refs.observaciones.value.trim()
         });
-        avisarEntrada(respuesta.agendamiento);
+        avisarEntrada(respuesta.agendamiento, Boolean(turno));
         ventanaEntrada.cerrar();
         alGuardar(respuesta.agendamiento);
     }

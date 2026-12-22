@@ -216,7 +216,7 @@ function mostrarGuardado(a) {
 }
 
 /* ---------- Detalle de una consulta agendada ---------- */
-const ACCIONES = { CREAR: 'Creado', REGISTRAR_ENTRADA: 'Entrada registrada', MODIFICAR: 'Modificado', REAGENDAR: 'Reagendado', CAMBIAR_ESTADO: 'Cambio de estado', INICIAR_ATENCION: 'Atención iniciada', FINALIZAR_ATENCION: 'Atención finalizada' };
+const ACCIONES = { CREAR: 'Creado', REGISTRAR_ENTRADA: 'Ingreso registrado', MODIFICAR: 'Modificado', REAGENDAR: 'Reagendado', CAMBIAR_ESTADO: 'Cambio de estado', INICIAR_ATENCION: 'Atención iniciada', FINALIZAR_ATENCION: 'Atención finalizada' };
 const CAMPOS = { estado: 'Estado', id_profesional: 'Profesional', fecha: 'Fecha', hora: 'Hora', duracion_min: 'Duración', observaciones: 'Observaciones', llegada_en: 'Llegada', motivo_cancelacion: 'Motivo' };
 const valorMovimiento = (campo, valor) => valor === null || valor === '' || valor === undefined ? '—'
     : campo === 'fecha' ? fechaPantalla(valor) : campo === 'llegada_en' ? String(valor).slice(11, 16) : campo === 'duracion_min' ? `${valor} min` : String(valor);
@@ -249,7 +249,7 @@ async function abrirDetalle(id) {
     const abrir = accion => { ventana.cerrar(); accion(); };
     refs.editar?.addEventListener('click', () => abrir(() => Consultorio.abrirAgendamiento({ modo: 'editar', agendamiento: a, alGuardar: mostrarGuardado })));
     refs.reagendar?.addEventListener('click', () => abrir(() => Consultorio.abrirAgendamiento({ modo: 'reagendar', agendamiento: a, fecha: a.fecha, alGuardar: mostrarGuardado })));
-    refs.entrada?.addEventListener('click', () => abrir(() => Consultorio.abrirEntrada({ paciente: { id_paciente: a.id_paciente, nombre: a.paciente }, idAgendamiento: a.id_agendamiento, alGuardar: mostrarGuardado })));
+    refs.entrada?.addEventListener('click', () => abrir(() => Consultorio.abrirEntrada({ paciente: { id_paciente: a.id_paciente, nombre: a.paciente }, turno: a, alGuardar: mostrarGuardado })));
     cambios.forEach(e => refs[`estado_${e.codigo}`].addEventListener('click', async () => {
         const motivo = e.codigo !== 'CANCELADO' ? '' : await Consultorio.pedirTexto({ titulo: 'Cancelar consulta', detalle: `${a.paciente}, ${fechaPantalla(a.fecha)} a las ${a.hora}.`, etiqueta: 'Motivo (opcional)', boton: 'Cancelar consulta', peligro: true });
         if (motivo === null) return;

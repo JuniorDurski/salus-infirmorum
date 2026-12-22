@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Reglas de los agendamientos: estados, transiciones, altas, cambios y entradas.
+ * Reglas de los agendamientos: estados, transiciones, altas, cambios, llegadas e ingresos.
  *
  * Los estados se reconocen siempre por su código (agendamiento_estados.codigo). El
  * consultorio es el único que pasa a ATENDIENDO y FINALIZADO.
@@ -184,9 +184,13 @@ function minutosDelDia(string $hora): int
     return $h * 60 + $m;
 }
 
-/** Un paciente no puede tener dos agendamientos vigentes con el mismo profesional (o sin asignar) el mismo día. */
+/**
+ * Un paciente no puede tener dos turnos vigentes con el mismo profesional (o sin asignar) el mismo
+ * día. Los ingresos sin turno son consultas aparte: no cuentan.
+ */
 function exigirSinDuplicado(mysqli $db, int $idPaciente, ?int $idProfesional, string $fecha, int $excepto = 0): void
 {
+    if ($excepto > 0 && consultarFila($db, 'SELECT 1 FROM agendamientos WHERE id_agendamiento = ? AND entrada_directa = 1', [$excepto]) !== null) return;
     $existente = agendamientoVigenteDelDia($db, $idPaciente, $idProfesional, $fecha, $excepto);
     if ($existente !== null) {
         throw new ErrorConsultorio(
@@ -197,13 +201,14 @@ function exigirSinDuplicado(mysqli $db, int $idPaciente, ?int $idProfesional, st
     }
 }
 
-function agendamientoVigenteDelDia(mysqli $db, int $idPaciente, ?int $idProfesional, string $fecha, int $excepto = 0): ?array
+/** Turno vigente de ese día o, con $directo, ingreso sin turno. */
+function agendamientoVigenteDelDia(mysqli $db, int $idPaciente, ?int $idProfesional, string $fecha, int $excepto = 0, bool $directo = false): ?array
 {
     return consultarFila(
         $db,
-        sqlAgendamientos() . ' WHERE a.id_paciente = ? AND a.id_profesional <=> ? AND a.fecha = ? AND a.id_agendamiento <> ?
+        sqlAgendamientos() . ' WHERE a.id_paciente = ? AND a.id_profesional <=> ? AND a.fecha = ? AND a.id_agendamiento <> ? AND a.entrada_directa = ?
             AND es.codigo IN (' . ESTADOS_QUE_OCUPAN . ') ORDER BY a.hora LIMIT 1',
-        [$idPaciente, $idProfesional, $fecha, $excepto]
+        [$idPaciente, $idProfesional, $fecha, $excepto, (int) $directo]
     );
 }
 
@@ -368,7 +373,7 @@ function cambiarEstadoAgendamiento(mysqli $db, int $id): int
     return $id;
 }
 
-/** Agendamientos de hoy del paciente que todavía se pueden usar para registrar su entrada. */
+/** Turnos e ingresos vigentes de hoy del paciente. */
 function agendamientosDeHoy(mysqli $db, int $idPaciente): array
 {
     return consultarFilas(
@@ -379,9 +384,9 @@ function agendamientosDeHoy(mysqli $db, int $idPaciente): array
 }
 
 /**
- * Registra la llegada del paciente. Con agendamiento de hoy lo confirma (y permite
- * cambiar el profesional); sin agendamiento crea uno Confirmado. No genera duplicados:
- * si ya hay uno con ese profesional, usa ese. Sin profesional, lo toma quien lo atienda.
+ * Con id_agendamiento registra la llegada a ese turno: lo confirma y permite cambiar el
+ * profesional. Sin él registra un ingreso: una consulta sin agendar, aparte de los turnos que
+ * el paciente tenga hoy, que quedan como están. Sin profesional, lo toma quien lo atienda.
  */
 function registrarEntrada(mysqli $db): array
 {
@@ -398,9 +403,10 @@ function registrarEntrada(mysqli $db): array
         exigirPacienteActivo($db, $idPaciente);
         if ($celular !== null) actualizarCelularPaciente($db, $idPaciente, $celular);
         if ($idAgendamiento === 0) {
-            $idAgendamiento = (int) (agendamientoVigenteDelDia($db, $idPaciente, $idProfesional, $hoy)['id_agendamiento'] ?? 0);
-        }
-        if ($idAgendamiento === 0) {
+            $abierto = agendamientoVigenteDelDia($db, $idPaciente, $idProfesional, $hoy, 0, true);
+            if ($abierto !== null) {
+                throw new ErrorConsultorio('El paciente ya tiene un ingreso ' . ($idProfesional === null ? 'sin profesional asignado' : 'con ese profesional') . " a las {$abierto['llegada']}, sin finalizar.", 409, ['codigo' => 'YA_REGISTRADA']);
+            }
             $id = insertarAgendamiento($db, [
                 'id_paciente' => $idPaciente, 'id_profesional' => $idProfesional, 'fecha' => $hoy, 'hora' => date('H:i'),
                 'duracion_min' => DURACION_AGENDAMIENTO, 'observaciones' => $observaciones, 'entrada_directa' => 1,
@@ -413,7 +419,7 @@ function registrarEntrada(mysqli $db): array
         if ((int) $actual['id_paciente'] !== $idPaciente) throw new ErrorConsultorio('El agendamiento no corresponde al paciente.', 400);
         if ($actual['fecha'] !== $hoy) throw new ErrorConsultorio('Solo se registra la llegada el día del agendamiento.', 409);
         if ($actual['llegada_en'] !== null) {
-            throw new ErrorConsultorio("La entrada ya fue registrada a las {$actual['llegada']} ({$actual['profesional']}).", 409, ['codigo' => 'YA_REGISTRADA']);
+            throw new ErrorConsultorio("La llegada ya fue registrada a las {$actual['llegada']} ({$actual['profesional']}).", 409, ['codigo' => 'YA_REGISTRADA']);
         }
         if (!in_array($actual['estado_codigo'], ['PENDIENTE', 'CONFIRMADO'], true)) {
             throw new ErrorConsultorio("El agendamiento está {$actual['estado']}.", 409);
