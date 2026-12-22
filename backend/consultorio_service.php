@@ -14,10 +14,11 @@ require_once __DIR__ . '/consultorio_plantillas_service.php';
 
 /* ---------- Acceso ---------- */
 
+/** El historial médico es completo: incluye lo que atendieron otros profesionales. Escribir sigue siendo del responsable. */
 function puedeVerConsultasDe(array $identidad, int $idProfesional): bool
 {
-    if (!tienePermiso($identidad, 'historial_medico.ver') && !tienePermiso($identidad, 'consultorio.atender')) return false;
-    return (int) $identidad['id_usuario'] === $idProfesional || tienePermiso($identidad, 'consultorio.ver_todos');
+    return tienePermiso($identidad, 'historial_medico.ver')
+        || (tienePermiso($identidad, 'consultorio.atender') && (int) $identidad['id_usuario'] === $idProfesional);
 }
 
 function sqlConsultas(): string
@@ -497,6 +498,13 @@ function anularDocumento(mysqli $db, array $identidad, int $idDocumento): void
     });
 }
 
+/** Con el permiso: en las recetas propias, o en las de cualquiera si además ve las consultas de todos. */
+function puedeCambiarFechaReceta(array $identidad, int $idProfesional): bool
+{
+    return tienePermiso($identidad, 'consultorio.recetas.fecha')
+        && ((int) $identidad['id_usuario'] === $idProfesional || tienePermiso($identidad, 'consultorio.ver_todos'));
+}
+
 /** Cambio administrativo de la fecha de una receta ya emitida (permiso consultorio.recetas.fecha). */
 function cambiarFechaReceta(mysqli $db, array $identidad, int $idDocumento): void
 {
@@ -505,6 +513,8 @@ function cambiarFechaReceta(mysqli $db, array $identidad, int $idDocumento): voi
     enTransaccion($db, static function () use ($db, $identidad, $idDocumento, $fecha): void {
         $db->execute_query('SELECT 1 FROM consultas_documentos WHERE id_documento = ? FOR UPDATE', [$idDocumento]);
         $documento = documentoVisible($db, $identidad, $idDocumento);
+        $consulta = consultaVisible($db, $identidad, (int) $documento['id_consulta']);
+        if (!puedeCambiarFechaReceta($identidad, (int) $consulta['id_profesional'])) throw new ErrorConsultorio('La receta es de otro profesional.', 403);
         if ($documento['tipo'] !== 'RECETA' || $documento['anulado_en'] !== null) throw new ErrorConsultorio('Solo se cambia la fecha de recetas vigentes.');
         if ($documento['fecha_emision'] === $fecha) return;
         $version = (int) $documento['version'] + 1;
@@ -579,8 +589,6 @@ function historialMedico(mysqli $db, array $identidad, int $idPaciente): array
 
     return [
         'paciente' => $paciente,
-        // Sin el permiso especial solo se ven las propias: se avisa que el historial es parcial.
-        'parcial' => !tienePermiso($identidad, 'consultorio.ver_todos'),
         'consultas' => array_map(static fn(array $c): array => [
             'id_consulta' => (int) $c['id_consulta'],
             'fecha' => fechaPantalla($c['iniciada_en']),

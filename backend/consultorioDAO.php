@@ -92,7 +92,7 @@ function verDocumento(mysqli $db, array $identidad, int $idDocumento): array
             'titulo' => $documento['titulo'], 'version' => (int) $documento['version'], 'fecha_emision' => $documento['fecha_emision'],
             'anulado' => $documento['anulado_en'] !== null, 'finalizada' => $finalizada, 'contenido' => $documento['contenido'],
             'editable' => $esPropia && $documento['anulado_en'] === null && (!$finalizada || tienePermiso($identidad, 'consultorio.rectificar')),
-            'puede_cambiar_fecha' => $documento['tipo'] === 'RECETA' && $documento['anulado_en'] === null && tienePermiso($identidad, 'consultorio.recetas.fecha'),
+            'puede_cambiar_fecha' => $documento['tipo'] === 'RECETA' && $documento['anulado_en'] === null && puedeCambiarFechaReceta($identidad, (int) $consulta['id_profesional']),
         ],
         'variables' => $esPropia && $documento['tipo'] === 'CERTIFICADO' ? variablesDeConsulta($db, $consulta, $documento) : null,
         'versiones' => versionesDocumento($db, $idDocumento),

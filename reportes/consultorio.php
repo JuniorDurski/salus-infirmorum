@@ -103,6 +103,5 @@ function portadaHistorialHtml(array $historial, array $consultas): string
         . '<p style="margin:0 0 5mm;">C.I. N° ' . docEscapar($paciente['documento']) . ' · Fecha de nacimiento: ' . fechaPantalla($paciente['fecha_nacimiento']) . ' · Edad: ' . $paciente['edad'] . '</p>'
         . ($foto === null ? '' : '<div style="clear:both;"></div>')
         . '<table style="border-collapse:collapse; ' . FUENTE_DOCUMENTO . ' width:100%;"><thead><tr><th width="16%" style="' . $encabezado . '">Fecha</th><th width="36%" style="' . $encabezado . '">Profesional</th><th width="48%" style="' . $encabezado . '">Documentos</th></tr></thead><tbody>'
-        . $filas . '</tbody></table>'
-        . ($historial['parcial'] ? '<p style="font-size:9.5pt; margin-top:4mm;">Incluye solamente las consultas del profesional que lo imprime.</p>' : '');
+        . $filas . '</tbody></table>';
 }

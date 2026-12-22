@@ -69,7 +69,7 @@
             refs.titulo.textContent = h.paciente.nombre;
             const conDocumentos = h.consultas.some(c => c.documentos.some(d => !d.anulado));
             refs.imprimir.hidden = !conDocumentos;
-            refs.lista.innerHTML = `<div class="con-foto">${C.foto(h.paciente)}<p class="help-text">${escapar(Salus.cedula(h.paciente.documento))} · ${escapar(h.paciente.edad)} · ${h.consultas.length} consulta(s)${h.parcial ? '. Se muestran solamente las consultas que atendió usted.' : ''}</p></div>`
+            refs.lista.innerHTML = `<div class="con-foto">${C.foto(h.paciente)}<p class="help-text">${escapar(Salus.cedula(h.paciente.documento))} · ${escapar(h.paciente.edad)} · ${h.consultas.length} consulta(s)</p></div>`
                 + (h.consultas.length ? h.consultas.map(c => `<section class="consulta-historial">
                     <header><div><h3>${escapar(c.fecha)} · ${escapar(c.hora)}${c.hora_fin ? ` a ${escapar(c.hora_fin)}` : ''}</h3>
                         <small>${escapar(c.profesional)}${c.especialidad ? ` · ${escapar(c.especialidad)}` : ''}</small></div>
