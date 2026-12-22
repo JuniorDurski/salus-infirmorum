@@ -234,7 +234,7 @@ async function abrirDetalle(id) {
         antetitulo: `${escapar(Consultorio.fechaLarga(a.fecha))} · ${escapar(a.hora)}`, titulo: escapar(a.paciente),
         cuerpo: `<p>${Consultorio.estado(a.estado, a.estado_color)}</p>` + Consultorio.listaDatos([
                 ['Profesional', [a.profesional, a.especialidad].filter(Boolean).join(' · ')], ['Duración', `${a.duracion_min} minutos`],
-                ['Documento', Salus.cedula(a.documento)], ['Edad', a.edad], ['Sexo', Consultorio.sexo(a)], ['Celular', a.telefono], ['Llegada', a.llegada || 'Todavía no llegó'],
+                ['Documento', Salus.cedula(a.documento)], ['Edad', a.edad], ['Sexo', Consultorio.sexo(a)], ['Celular', Consultorio.enlaceWhatsapp(a.telefono, Consultorio.mensajeAgendamiento(a))], ['Llegada', a.llegada || 'Todavía no llegó'],
                 ['Observaciones', a.observaciones], ...(a.motivo_cancelacion ? [['Motivo de cancelación', a.motivo_cancelacion]] : []),
                 ['Creado', `${a.creado_en}${a.creado_por ? ` · ${a.creado_por}` : ''}`]
             ]) + '<details class="movimientos" data-ref="movimientos"><summary>Historial de cambios</summary><div data-ref="listaMovimientos"><p class="help-text">Cargando…</p></div></details>',

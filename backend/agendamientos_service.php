@@ -285,7 +285,7 @@ function crearAgendamiento(mysqli $db): int
 {
     $fecha = fechaAgendaRecibida();
     $datos = datosAgendaRecibidos($db);
-    $celular = exigirCelular($_POST['telefono'] ?? '');
+    $celular = exigirCelular($db, $_POST['telefono'] ?? '');
     $idPaciente = (int) ($_POST['id_paciente'] ?? 0);
     return enTransaccion($db, static function () use ($db, $datos, $fecha, $celular, $idPaciente): int {
         bloquearAgenda($db, $datos['id_profesional'], $idPaciente);
@@ -301,7 +301,7 @@ function crearAgendamiento(mysqli $db): int
 function editarAgendamiento(mysqli $db, int $id): int
 {
     $datos = datosAgendaRecibidos($db);
-    $celular = exigirCelular($_POST['telefono'] ?? '');
+    $celular = exigirCelular($db, $_POST['telefono'] ?? '');
     $idPaciente = idPacienteDeAgendamiento($db, $id);
     enTransaccion($db, static function () use ($db, $id, $datos, $celular, $idPaciente): void {
         bloquearAgenda($db, $datos['id_profesional'], $idPaciente);
@@ -324,7 +324,7 @@ function reagendarAgendamiento(mysqli $db, int $id): int
 {
     $fecha = fechaAgendaRecibida();
     $datos = datosAgendaRecibidos($db);
-    $celular = exigirCelular($_POST['telefono'] ?? '');
+    $celular = exigirCelular($db, $_POST['telefono'] ?? '');
     $idPaciente = idPacienteDeAgendamiento($db, $id);
     return enTransaccion($db, static function () use ($db, $id, $fecha, $datos, $celular, $idPaciente): int {
         bloquearAgenda($db, $datos['id_profesional'], $idPaciente);
@@ -390,7 +390,7 @@ function registrarEntrada(mysqli $db): array
     $idProfesional = profesionalRecibido($db);
     $observaciones = textoLimitado($_POST['observaciones'] ?? '', 500, 'Observaciones') ?: null;
     // Desde la ventana de agendamiento llega también el celular.
-    $celular = isset($_POST['telefono']) ? exigirCelular($_POST['telefono']) : null;
+    $celular = isset($_POST['telefono']) ? exigirCelular($db, $_POST['telefono']) : null;
     $hoy = date('Y-m-d');
 
     return enTransaccion($db, static function () use ($db, $idPaciente, $idAgendamiento, $idProfesional, $observaciones, $celular, $hoy): array {

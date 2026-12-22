@@ -154,7 +154,11 @@ Usar siempre la misma estructura; el tamaño en celular sale solo:
 - **Elegir un paciente:** `selectorPaciente()` busca en los pacientes y, si es una cédula que no está,
   en el padrón. No repetir la cédula en otro campo: figura en el recuadro del paciente elegido.
 - **Celular:** usar `campoTelefono()` de `consultorio.js`: lista de prefijos (sale de `paises` y
-  arranca en +595) y número. Se guarda como `+595981123456`.
+  arranca en +595), número y botón de WhatsApp. Se guarda como `+595981123456`. El formato de cada país
+  está en `paises.formato_celular` (sin el prefijo) y el ejemplo en `ejemplo_celular`; se valida igual
+  en la pantalla y en el servidor (`exigirCelular()`).
+- **WhatsApp:** un celular de solo lectura se muestra con `Consultorio.enlaceWhatsapp(telefono, texto)`
+  dentro de `listaDatos()`. Sin texto, solo saluda; para un turno, `Consultorio.mensajeAgendamiento(a)`.
 - **Lista larga para elegir:** `Consultorio.listaConBuscador()` en lugar de un `<select>`: se escribe
   parte del nombre, sin importar los acentos, y también se maneja con el teclado. Ver la plantilla en
   "Nuevo certificado".

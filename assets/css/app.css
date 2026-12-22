@@ -19,6 +19,7 @@
     --success: #087a55;
     --shadow: 0 14px 38px rgba(31, 51, 64, .09);
     --radius: 16px;
+    --whatsapp: #1fa855;
     --sidebar: 270px;
     font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -512,6 +513,12 @@ table { border-collapse: collapse; }
 .campo-telefono { display: flex; gap: 6px; }
 .campo-telefono select { flex: 0 0 82px; min-width: 0; }
 .campo-telefono input { flex: 1 1 0; min-width: 0; }
+.campo-telefono input[aria-invalid] { border-color: var(--danger); }
+.btn-whatsapp { flex: 0 0 44px; padding: 0; background: var(--surface); border-color: var(--border); color: var(--whatsapp); }
+.btn-whatsapp:hover { background: var(--surface-2); color: var(--whatsapp); }
+.logo-whatsapp { flex: 0 0 auto; width: 22px; height: 22px; fill: var(--whatsapp); }
+.enlace-whatsapp { display: inline-flex; align-items: center; gap: 7px; color: var(--text); text-decoration: none; }
+.enlace-whatsapp:hover { text-decoration: underline; }
 .campo-foto { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .campo-foto input { flex: 1 1 200px; min-width: 0; }
 .foto-paciente { flex: 0 0 auto; width: 84px; height: 84px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); object-fit: cover; }

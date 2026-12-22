@@ -75,16 +75,24 @@ function sqlListaPacientes(?int $soloProfesional = null): string
             FROM pacientes p";
 }
 
-/** Celular con prefijo internacional. Los de Paraguay deben ser +595 9XX XXX XXX. */
-function exigirCelular($valor): string
+/** Celular completo (+595981123456), con el formato que tiene su país en la tabla paises. */
+function exigirCelular(mysqli $db, $valor): string
 {
     $celular = preg_replace('/[\s().-]/', '', is_scalar($valor) ? (string) $valor : '');
     if ($celular === '') throw new ErrorConsultorio('Indique el celular del paciente.', 422, ['campo' => 'telefono']);
-    $formato = str_starts_with($celular, '+595') ? '/^\+5959\d{8}$/' : '/^\+[1-9]\d{7,14}$/';
-    if (!preg_match($formato, $celular)) {
-        throw new ErrorConsultorio('El celular no es válido. Ejemplo: +595 981 123 456.', 422, ['campo' => 'telefono']);
+    $ejemplo = '+595 981 123 456';
+    $paises = consultarFilas(
+        $db,
+        "SELECT nombre, prefijo_telefonico, formato_celular, ejemplo_celular FROM paises
+         WHERE activo = 1 AND formato_celular IS NOT NULL AND LEFT(?, CHAR_LENGTH(prefijo_telefonico)) = prefijo_telefonico
+         ORDER BY CHAR_LENGTH(prefijo_telefonico)",
+        [$celular]
+    );
+    foreach ($paises as $pais) {
+        if (preg_match("/^(?:{$pais['formato_celular']})$/D", substr($celular, strlen($pais['prefijo_telefonico'])))) return $celular;
+        $ejemplo = "{$pais['prefijo_telefonico']} {$pais['ejemplo_celular']}";
     }
-    return $celular;
+    throw new ErrorConsultorio("El celular no es válido. Ejemplo: {$ejemplo}.", 422, ['campo' => 'telefono']);
 }
 
 /** Archivo de la foto dentro de uploads/pacientes, o null si no tiene o ya no existe. */

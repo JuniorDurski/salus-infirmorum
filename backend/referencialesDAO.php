@@ -10,7 +10,7 @@ $q = $_GET['q'] ?? '';
 
 if ($q === 'paises') {
     $rs = $conexion->query(
-        'SELECT id_pais, codigo_iso2, nombre, prefijo_telefonico
+        'SELECT id_pais, codigo_iso2, nombre, prefijo_telefonico, formato_celular, ejemplo_celular
          FROM paises WHERE activo = 1 ORDER BY nombre'
     );
     echo json_encode($rs->fetch_all(MYSQLI_ASSOC), JSON_UNESCAPED_UNICODE);

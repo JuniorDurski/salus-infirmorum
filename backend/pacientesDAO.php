@@ -162,7 +162,7 @@ function guardarPacienteConsultorio(mysqli $db, array $identidad): array
     if (!tienePermiso($identidad, 'pacientes.datos_basicos')) fijarDatosBasicos($db, $id);
     // Un teléfono cargado antes con otro formato no impide corregir los demás datos.
     $telefono = trim((string) ($_POST['telefono'] ?? ''));
-    if ($telefono !== '' && $telefono !== (datosAuditoriaPaciente($db, $id)['telefono'] ?? '')) $_POST['telefono'] = exigirCelular($telefono);
+    if ($telefono !== '' && $telefono !== (datosAuditoriaPaciente($db, $id)['telefono'] ?? '')) $_POST['telefono'] = exigirCelular($db, $telefono);
     try {
         $datos = normalizarDatosPaciente($db, $_POST);
     } catch (InvalidArgumentException $e) {

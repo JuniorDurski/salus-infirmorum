@@ -251,30 +251,101 @@
 
     /* ---------- Celular con prefijo del país ---------- */
 
-    const PREFIJO = '+595';
     let paises = null;
+    /** El formato y el ejemplo de cada país salen de la tabla paises; el servidor valida lo mismo. */
     const cargarPaises = async () => { paises ??= await pedir('backend/referencialesDAO.php?q=paises'); };
-    const campoTelefono = (etiqueta, clase = '') => campo('telefono', etiqueta, `<div class="campo-telefono"><select aria-label="Prefijo del país"></select>
-        <input type="tel" data-control maxlength="20" placeholder="981 123 456"></div>`, '', clase);
-    /** Muestra un número guardado (+595981123456) separado en prefijo y número. */
-    function ponerTelefono(entrada, valor) {
+    const LOGO_WHATSAPP = '<svg class="logo-whatsapp" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>';
+    const campoTelefono = (etiqueta, clase = '') => campo('telefono', etiqueta, `<div class="campo-telefono"><select aria-label="País del celular"></select>
+        <input type="tel" data-control maxlength="20"><button type="button" class="btn-whatsapp" title="Escribir por WhatsApp" aria-label="Escribir por WhatsApp">${LOGO_WHATSAPP}</button></div>`, '', clase);
+    // Países que comparten prefijo y formato: se muestra el principal.
+    const PRINCIPALES = ['DO', 'PR', 'JM', 'US', 'GB', 'AU', 'NO', 'IT', 'FI', 'GP', 'MA', 'RE', 'FK', 'NZ'];
+    const orden = p => (PRINCIPALES.indexOf(p.codigo_iso2) + 1) || 99;
+    const cumpleFormato = (pais, numero) => new RegExp(`^(?:${pais.formato_celular})$`).test(numero);
+    /** País de un número completo (+595981123456), o undefined si no cumple ningún formato. */
+    const paisDelNumero = completo => paises.filter(p => completo.startsWith(p.prefijo_telefonico) && cumpleFormato(p, completo.slice(p.prefijo_telefonico.length)))
+        .sort((a, b) => b.prefijo_telefonico.length - a.prefijo_telefonico.length || orden(a) - orden(b))[0];
+    const paisElegido = entrada => paises.find(p => p.codigo_iso2 === entrada.previousElementSibling.value);
+    /** Muestra un número guardado separado en país y número. mensaje() da el texto de WhatsApp. */
+    function ponerTelefono(entrada, valor, mensaje = saludo) {
         const lista = entrada.previousElementSibling, numero = String(valor || '');
         // Paraguay va primero; al desplegar se ve el nombre de cada país.
         if (!lista.options.length) {
             lista.innerHTML = [...paises].sort((a, b) => (b.codigo_iso2 === 'PY') - (a.codigo_iso2 === 'PY'))
-                .map(p => `<option value="${escapar(p.prefijo_telefonico)}">${escapar(p.prefijo_telefonico)} ${escapar(p.nombre)}</option>`).join('');
+                .map(p => `<option value="${escapar(p.codigo_iso2)}">${escapar(p.prefijo_telefonico)} ${escapar(p.nombre)}</option>`).join('');
         }
-        const prefijo = numero.startsWith(PREFIJO) || !numero ? PREFIJO
-            : paises.map(p => p.prefijo_telefonico).filter(p => numero.startsWith(p)).sort((a, b) => b.length - a.length)[0];
-        lista.value = prefijo || PREFIJO;
-        entrada.value = prefijo ? numero.slice(prefijo.length) : numero;
+        const pais = numero && paisDelNumero(numero);
+        lista.value = pais ? pais.codigo_iso2 : 'PY';
+        entrada.value = pais ? numero.slice(pais.prefijo_telefonico.length) : numero;
+        entrada.numeroGuardado = numero; entrada.mensaje = mensaje;
+        revisarTelefono(entrada);
     }
-    /** "0981 123 456" con prefijo +595 es +595981123456. */
+    /** Número completo, sin espacios. "0981 123 456" en Paraguay es +595981123456. */
     function leerTelefono(entrada) {
-        const prefijo = entrada.previousElementSibling.value, numero = entrada.value.replace(/[\s().-]/g, '');
-        if (!numero || numero.startsWith('+')) return numero;
-        return numero.startsWith(prefijo.slice(1)) && numero.length > 10 ? `+${numero}` : prefijo + numero.replace(/^0+/, '');
+        const pais = paisElegido(entrada), numero = entrada.value.replace(/[\s().-]/g, '');
+        if (!numero || numero.startsWith('+') || !pais) return numero;
+        const prefijo = pais.prefijo_telefonico, codigo = prefijo.slice(1);
+        // El 0 inicial se quita solo donde no es parte del número (en Costa de Marfil sí lo es).
+        const posibles = [numero, numero.replace(/^0+/, ''), ...(numero.startsWith(codigo) ? [numero.slice(codigo.length)] : [])];
+        return prefijo + (posibles.find(n => cumpleFormato(pais, n)) ?? numero);
     }
+    /** Marca el campo si el número no cumple el formato del país. Uno guardado antes no impide editar lo demás. */
+    function revisarTelefono(entrada) {
+        const pais = paisElegido(entrada), completo = leerTelefono(entrada);
+        entrada.placeholder = pais.codigo_iso2 === 'PY' ? '981 123 456' : `Ej.: ${pais.ejemplo_celular}`;
+        const valido = !completo || (completo === entrada.numeroGuardado && !entrada.required)
+            || (completo.startsWith(pais.prefijo_telefonico) && cumpleFormato(pais, completo.slice(pais.prefijo_telefonico.length)));
+        const falla = valido ? '' : `El celular no es válido para ${pais.nombre}. Ejemplo: ${pais.prefijo_telefonico} ${pais.ejemplo_celular}`;
+        entrada.setCustomValidity(falla); entrada.title = falla;
+        entrada.parentNode.querySelector('.btn-whatsapp').disabled = !completo || !valido;
+        return falla;
+    }
+    const telefonoDe = evento => evento.target.closest?.('.campo-telefono')?.querySelector('input');
+    document.addEventListener('input', evento => {
+        const entrada = telefonoDe(evento);
+        if (!entrada) return;
+        const limpio = entrada.value.replace(/[^\d\s()+.-]/g, '');
+        if (limpio !== entrada.value) entrada.value = limpio;
+        entrada.removeAttribute('aria-invalid');
+        revisarTelefono(entrada);
+    });
+    document.addEventListener('change', evento => {
+        const entrada = telefonoDe(evento);
+        if (!entrada) return;
+        // Un número pegado con su prefijo elige solo el país.
+        const pegado = entrada.value.replace(/[\s().-]/g, ''), pais = pegado.startsWith('+') && paisDelNumero(pegado);
+        if (pais) { entrada.previousElementSibling.value = pais.codigo_iso2; entrada.value = pegado.slice(pais.prefijo_telefonico.length); }
+        if (revisarTelefono(entrada)) entrada.setAttribute('aria-invalid', 'true');
+    });
+    document.addEventListener('click', evento => {
+        if (!evento.target.closest?.('.btn-whatsapp')) return;
+        const entrada = telefonoDe(evento);
+        window.open(direccionWhatsapp(leerTelefono(entrada), (entrada.mensaje || saludo)()), '_blank', 'noopener,noreferrer');
+    });
+
+    /* ---------- WhatsApp ---------- */
+
+    const direccionWhatsapp = (telefono, texto) => `https://wa.me/${telefono.replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`;
+    function saludo() {
+        const hora = new Date().getHours();
+        return hora >= 5 && hora < 12 ? 'Buenos días' : hora >= 12 && hora < 19 ? 'Buenas tardes' : 'Buenas noches';
+    }
+    const comoNombre = texto => String(texto || '').toLocaleLowerCase('es').replace(/(^|[\s'-])\p{L}/gu, letra => letra.toLocaleUpperCase('es'));
+    /** Texto según el estado. Si ya no corresponde (consulta pasada, paciente que llegó o ya reagendado), solo saluda. */
+    function mensajeAgendamiento(a) {
+        const inicio = `${saludo()}, ${comoNombre(a.paciente)}. Le escribimos de Salus Infirmorum`;
+        const manana = new Date(Date.parse(`${hoy}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+        const dia = new Date(`${a.fecha}T12:00:00`).toLocaleDateString('es-PY', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
+        const cuando = `${a.fecha === hoy ? 'hoy, ' : a.fecha === manana ? 'mañana, ' : 'el '}${dia}, a las ${a.hora}`;
+        const consulta = `su consulta${a.id_profesional ? ` con ${comoNombre(a.profesional)}` : ''}`;
+        const porVenir = a.fecha >= hoy && !a.llegada;
+        if (a.estado_codigo === 'PENDIENTE' && porVenir) return `${inicio} para confirmar ${consulta}, agendada para ${cuando}. ¿Podrá asistir? Por favor, responda este mensaje para confirmar.`;
+        if (a.estado_codigo === 'CONFIRMADO' && porVenir) return `${inicio} para recordarle ${consulta}: ${cuando}. ¡Le esperamos!`;
+        if (a.estado_codigo === 'CANCELADO' && !a.id_reagendado) return `${inicio}. ${consulta.replace(/^s/, 'S')} del ${fecha(a.fecha)} a las ${a.hora} fue cancelada. ¿Desea reagendarla para otro día?`;
+        return saludo();
+    }
+    /** El número y el logo abren la conversación en otra pestaña. Para listaDatos(). */
+    const enlaceWhatsapp = (telefono, texto = saludo()) => !/^\+\d{8,15}$/.test(telefono || '') ? telefono
+        : { html: `<a class="enlace-whatsapp" href="${escapar(direccionWhatsapp(telefono, texto))}" target="_blank" rel="noopener noreferrer" title="Escribir por WhatsApp">${escapar(telefono)}${LOGO_WHATSAPP}</a>` };
 
     /* ---------- Paciente ---------- */
 
@@ -492,12 +563,13 @@
 
     const FICHA_PACIENTE = [
         ['Documento', p => Salus.cedula(p.documento)], ['Edad', p => p.edad], ['Fecha de nacimiento', p => fecha(p.fecha_nacimiento)],
-        ['Sexo', sexo], ['Celular', p => p.telefono], ['Dirección', p => p.direccion],
+        ['Sexo', sexo], ['Celular', p => enlaceWhatsapp(p.telefono)], ['Dirección', p => p.direccion],
         ['Grupo sanguíneo', p => p.grupo_sanguineo], ['País', p => p.pais],
         ['Creado', p => [p.creado_en, p.creado_por].filter(Boolean).join(' · ')],
         ['Última modificación', p => p.actualizado_por ? `${p.actualizado_en} · ${p.actualizado_por}` : '']
     ];
-    const listaDatos = pares => `<dl class="datos">${pares.map(([etiqueta, valor]) => `<div><dt>${etiqueta}</dt><dd>${escapar(valor || '—')}</dd></div>`).join('')}</dl>`;
+    /** Pares [etiqueta, valor]. Un valor {html} se muestra tal cual: debe venir ya escapado. */
+    const listaDatos = pares => `<dl class="datos">${pares.map(([etiqueta, valor]) => `<div><dt>${etiqueta}</dt><dd>${valor?.html ?? escapar(valor || '—')}</dd></div>`).join('')}</dl>`;
 
     /** Datos del paciente, sin editar. */
     async function verPaciente(id, { alEditar = null } = {}) {
@@ -714,7 +786,8 @@
         ventana.refs.telefono.required = true;
         pacienteAgenda = selectorPaciente(ventana.refs.paciente, paciente => {
             // El celular ya escrito no se pierde al crear al paciente.
-            if (paciente?.telefono || !paciente) ponerTelefono(ventana.refs.telefono, paciente?.telefono);
+            const { agendamiento } = trabajoAgenda || {};
+            if (paciente?.telefono || !paciente) ponerTelefono(ventana.refs.telefono, paciente?.telefono, agendamiento ? () => mensajeAgendamiento(agendamiento) : saludo);
         });
         ventana.refs.entrada.addEventListener('click', () => ventana.ocupar(entradaDesdeAgenda));
         return ventana;
@@ -728,6 +801,8 @@
         const { valor } = pacienteAgenda, telefono = leerTelefono(ventanaAgenda.refs.telefono);
         if (!valor) { pacienteAgenda.enfocar(); throw new Error('Seleccione el paciente.'); }
         if (!telefono) { ventanaAgenda.refs.telefono.focus(); throw new Error('Complete «Celular».'); }
+        const falla = revisarTelefono(ventanaAgenda.refs.telefono);
+        if (falla) { ventanaAgenda.refs.telefono.focus(); throw new Error(falla); }
         if (valor.id_paciente) return;
         const { documento, nombre, fecha_nacimiento, es_femenino } = valor;
         const { paciente } = await pedir('backend/pacientesDAO.php?q=guardar', { documento, nombre, fecha_nacimiento, es_femenino, telefono });
@@ -830,6 +905,6 @@
 
     window.Consultorio = {
         hoy, permisos, sexo, foto, escapar, esMovil, pedir, uuid, fecha, fechaLarga, estado, catalogos, opcionesProfesionales, crearVentana, campo, botonCancelar,
-        listaDatos, mayusculas, listaConBuscador, pedirTexto, confirmar, menu, imprimir, refrescar, abrirPaciente, verPaciente, abrirAgendamiento, abrirEntrada
+        listaDatos, enlaceWhatsapp, mensajeAgendamiento, mayusculas, listaConBuscador, pedirTexto, confirmar, menu, imprimir, refrescar, abrirPaciente, verPaciente, abrirAgendamiento, abrirEntrada
     };
 })();
