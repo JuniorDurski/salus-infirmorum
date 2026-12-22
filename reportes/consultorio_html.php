@@ -146,10 +146,13 @@ function fichaDocumentoHtml(array $contenido): string
         $html .= '<div class="doc-subtitulo">' . docEscapar($seccion['title']) . '</div>';
         $cortos = [];
         $volcar = static function () use (&$cortos, &$html): void {
-            foreach (array_chunk($cortos, 3) as $fila) {
-                $html .= '<table style="border-collapse:collapse; ' . FUENTE_DOCUMENTO . ' margin:0 0 0.6mm; table-layout:fixed; width:100%;"><tr>';
-                foreach (array_pad($fila, 3, '&nbsp;') as $celda) {
-                    $html .= '<td width="33.3%" style="font-size:11pt; padding:0.6mm 2mm 0.6mm 0; vertical-align:top;">' . $celda . '</td>';
+            // Hasta cinco datos muy cortos (peso, talla, IMC…) van en una sola fila; los demás, de a tres.
+            $largo = max([0, ...array_map(static fn(string $c): int => mb_strlen(html_entity_decode(strip_tags($c))), $cortos)]);
+            $columnas = $largo <= 17 ? min(5, max(3, count($cortos))) : 3;
+            foreach (array_chunk($cortos, $columnas) as $fila) {
+                $html .= '<table class="doc-cortos" style="border-collapse:collapse; ' . FUENTE_DOCUMENTO . ' margin:0 0 0.6mm; table-layout:fixed; width:100%;"><tr>';
+                foreach (array_pad($fila, $columnas, '&nbsp;') as $celda) {
+                    $html .= '<td width="' . round(100 / $columnas, 1) . '%" style="font-size:11pt; padding:0.6mm 2mm 0.6mm 0; vertical-align:top;">' . $celda . '</td>';
                 }
                 $html .= '</tr></table>';
             }
@@ -231,6 +234,7 @@ function paginaDocumentoHtml(array $documento): string
         . '<style>html { background:#fff; } body { box-sizing:border-box; margin:0 auto; max-width:190mm; padding:7mm; overflow-wrap:anywhere; }
             .aviso { border:0.4mm solid #000; font-weight:bold; margin:0 0 4mm; padding:2mm; text-align:center; }
             @media (max-width:560px) { body { padding:4mm; font-size:10.5pt; }
-                .doc-paciente tr { display:block; border-top:0.15mm solid #000; padding:1mm 0; } .doc-paciente td { border:0 !important; display:inline; margin-right:1.5mm; } .doc-hueco { display:none; } }</style></head><body>'
+                .doc-paciente tr { display:block; border-top:0.15mm solid #000; padding:1mm 0; } .doc-paciente td { border:0 !important; display:inline; margin-right:1.5mm; } .doc-hueco { display:none; }
+                .doc-cortos td { display:inline-block; margin-right:4mm; width:auto; } }</style></head><body>'
         . $avisos . $cuerpo . '</body></html>';
 }
