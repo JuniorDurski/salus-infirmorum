@@ -334,7 +334,7 @@
     const comoNombre = texto => String(texto || '').toLocaleLowerCase('es').replace(/(^|[\s'-])\p{L}/gu, letra => letra.toLocaleUpperCase('es'));
     /** Texto según el estado. Si ya no corresponde (consulta pasada, paciente que llegó o ya reagendado), solo saluda. */
     function mensajeAgendamiento(a) {
-        const inicio = `${saludo()}, ${comoNombre(a.paciente)}. Le escribimos de Salus Infirmorum`;
+        const inicio = `${saludo()}, ${comoNombre(a.paciente)}. Le escribimos de ${window.CONSULTORIO.empresa}`;
         const manana = new Date(Date.parse(`${hoy}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
         const dia = new Date(`${a.fecha}T12:00:00`).toLocaleDateString('es-PY', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
         const cuando = `${a.fecha === hoy ? 'hoy, ' : a.fecha === manana ? 'mañana, ' : 'el '}${dia}, a las ${a.hora}`;

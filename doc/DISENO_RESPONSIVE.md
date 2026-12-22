@@ -163,6 +163,7 @@ Usar siempre la misma estructura; el tamaño en celular sale solo:
   La lista cerrada muestra solo el prefijo; abierta, el prefijo y el país.
 - **WhatsApp:** un celular de solo lectura se muestra con `Consultorio.enlaceWhatsapp(telefono, texto)`
   dentro de `listaDatos()`. Sin texto, solo saluda; para un turno, `Consultorio.mensajeAgendamiento(a)`.
+  El nombre de la clínica sale de `NOMBRE_EMPRESA`, en la tabla `configuraciones`.
 - **Lista larga para elegir:** `Consultorio.listaConBuscador()` en lugar de un `<select>`: se escribe
   parte del nombre, sin importar los acentos, y también se maneja con el teclado. Ver la plantilla en
   "Nuevo certificado".
