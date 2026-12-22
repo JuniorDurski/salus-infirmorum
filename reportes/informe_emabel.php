@@ -128,6 +128,6 @@ foreach ($pacientes as $index => $p) {
     $mpdf->WriteHTML($html);
 }
 
-$mpdf->Output("Pacientes_Examenes.pdf", "I");
+$pdf = $mpdf->Output("Pacientes_Examenes.pdf", $destinoPdf ?? "I");
 
 ?>

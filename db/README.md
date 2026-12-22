@@ -156,6 +156,10 @@ La migración `V19` registra como escuelas activas todas las designaciones que
 seleccionan plantillas en `reportes/index.php`. Incluye por separado ACADEPOL,
 COLEPOL e ISEPOL aunque compartan informe, y las tres variantes de LICEMIL.
 
+Cada postulante se imprime con el informe LAB o RX de la escuela en la que está registrado, sin importar
+el filtro (`reportes/impresion_por_escuela.php`). Si hay varias escuelas, sale un solo PDF ordenado por
+escuela. El informe RX de cada una está en `backend/radiologia_catalogo.php`.
+
 La migración `V64` agrega el permiso `reportes.lab.editar` (ADMIN y PROFESIONAL) para cargar y
 corregir resultados desde INFORME LAB. Los exámenes de cada informe están en `reportes/examenes/` y
 la escuela que usa cada uno en `backend/laboratorio_catalogo.php`. Los valores se guardan en

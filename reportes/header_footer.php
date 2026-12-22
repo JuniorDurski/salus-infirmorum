@@ -32,6 +32,8 @@ $footer = '
 /* ===========================
    CABECERA DEL PDF
 =========================== */
+// Se incluye una vez por escuela al imprimir varias juntas: la función se declara solo la primera.
+if (!function_exists('headerPaciente')) {
 function headerPaciente($p) {
     return '
         <table width="100%" style="border-bottom:2px solid #000; padding:0px 0px;">
@@ -81,5 +83,6 @@ function headerPaciente($p) {
                 </th>
             </tr>
         </table>';
+}
 }
 ?>

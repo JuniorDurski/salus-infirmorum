@@ -1,4 +1,4 @@
 <?php
-    include 'valores_escalados.php';
-    include 'valores_discretos.php'; 
+    include_once 'valores_escalados.php';
+    include_once 'valores_discretos.php'; 
 ?>

@@ -157,4 +157,4 @@ foreach ($pacientes as $indice => $paciente) {
     $mpdf->WriteHTML($html);
 }
 
-$mpdf->Output('Informes_RX_EMABEL.pdf', 'I');
+$pdf = $mpdf->Output('Informes_RX_EMABEL.pdf', $destinoPdf ?? 'I');

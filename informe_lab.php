@@ -1,5 +1,6 @@
 <?php
 include 'conexion.php';
+require_once __DIR__ . '/backend/laboratorio_catalogo.php';
 $usuarioAutenticado = requerirAutenticacion($conexion, 'reportes.imprimir');
 $puedeEditarLab = tienePermiso($usuarioAutenticado, 'reportes.lab.editar');
 $tituloPagina = 'Informe LAB';
@@ -92,6 +93,7 @@ include 'menu.php';
 
 <script>
 const puedeEditarLab=<?= $puedeEditarLab ? 'true' : 'false' ?>;
+const escuelasConInforme=<?= json_encode(array_keys(INFORMES_LABORATORIO), JSON_UNESCAPED_UNICODE) ?>;
 let idsActuales=[];
 let postulantesLab=[];
 async function cargarEscuelas(){
@@ -110,17 +112,19 @@ async function buscar(){
         </tr>`).join(''):'<tr><td colspan="6" class="empty-state">No hay coincidencias para esos filtros.</td></tr>';
     }catch(error){Salus.toast(error.message,'error');}
 }
-function obtenerDesignacionTexto(){if(!f_designacion.value)return '';return f_designacion.options[f_designacion.selectedIndex].text.split(' · ')[0].trim();}
-function enviarInforme(action,ids,exigirEscuela=true,extra={}){
+// Cada postulante sale con el informe de su escuela: el filtro solo define a quiénes se imprime.
+function imprimirPorEscuela(postulantes){
+    const ids=Salus.conInformeDeEscuela(postulantes,escuelasConInforme).map(p=>Number(p.id_postulante));
+    if(ids.length)enviarInforme('reportes/index.php',ids);
+}
+function enviarInforme(action,ids,extra={}){
     if(!ids.length){Salus.toast('No hay postulantes para imprimir.','error');return;}
-    const designacion=obtenerDesignacionTexto();if(exigirEscuela&&!designacion){Salus.toast('Seleccione una escuela.','error');return;}
     const form=document.createElement('form');form.method='POST';form.action=action;form.target='_blank';
     ids.forEach((id,index)=>{const input=document.createElement('input');input.type='hidden';input.name=ids.length===1?'id':'ids[]';input.value=id;form.appendChild(input);});
-    const escuela=document.createElement('input');escuela.type='hidden';escuela.name='designacion';escuela.value=designacion;form.appendChild(escuela);
     Object.entries(extra).forEach(([nombre,valor])=>{const input=document.createElement('input');input.type='hidden';input.name=nombre;input.value=valor;form.appendChild(input);});
     document.body.appendChild(form);form.submit();form.remove();
 }
-function imprimirTodo(){enviarInforme('reportes/index.php',idsActuales);}
+function imprimirTodo(){imprimirPorEscuela(postulantesLab);}
 function imprimirTarjeta(){enviarInforme('reportes/informe_tipi.php',idsActuales);}
 // El mismo informe que imprime la escuela DROGAS, para cualquier escuela o búsqueda, con la fecha que se elija.
 function imprimirDrogas(){
@@ -130,10 +134,10 @@ function imprimirDrogas(){
 }
 frmDrogas.addEventListener('submit',event=>{
     event.preventDefault();
-    enviarInforme('reportes/informe_drogas.php',idsActuales,false,{fecha_informe:fechaDrogas.value});
+    enviarInforme('reportes/informe_drogas.php',idsActuales,{fecha_informe:fechaDrogas.value});
     modalDrogas.close();
 });
-function imprimirUno(id){enviarInforme('reportes/index.php',[id],false);}
+function imprimirUno(id){imprimirPorEscuela(postulantesLab.filter(p=>Number(p.id_postulante)===Number(id)));}
 // ---------- Edición de resultados ----------
 const ORIGENES_LAB={vacio:['badge-muted','Sin cargar'],generado:['badge-warn','Generado'],cargado:['badge-success','Cargado']};
 let postulanteLabActual=null;

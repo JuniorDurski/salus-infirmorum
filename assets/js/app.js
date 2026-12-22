@@ -230,6 +230,17 @@
             });
             campos[0]?.closest('section, .card')?.querySelector('[data-ver-todos]')?.addEventListener('click', limpiar);
         },
+        // Deja los postulantes cuya escuela tiene informe y avisa cuáles quedan afuera.
+        conInformeDeEscuela(postulantes, escuelas) {
+            if (!postulantes.length) Salus.toast('No hay postulantes para imprimir.', 'error');
+            const escuelaDe = postulante => String(postulante.escuela ?? '').trim().toUpperCase();
+            const afuera = postulantes.filter(postulante => !escuelas.includes(escuelaDe(postulante)));
+            if (afuera.length) {
+                const motivos = [...new Set(afuera.map(postulante => escuelaDe(postulante) || 'sin escuela'))].join(', ');
+                Salus.toast(`${afuera.length} postulante(s) sin imprimir: no hay informe para ${motivos}.`, 'warn');
+            }
+            return postulantes.filter(postulante => !afuera.includes(postulante));
+        },
         toast(message, type = 'ok') {
             let region = document.querySelector('.toast-region');
             if (!region) {

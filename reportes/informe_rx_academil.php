@@ -157,4 +157,4 @@ foreach ($pacientes as $indice => $paciente) {
     $mpdf->WriteHTML($html);
 }
 
-$mpdf->Output('Informes_RX_ACADEMIL.pdf', 'I');
+$pdf = $mpdf->Output('Informes_RX_ACADEMIL.pdf', $destinoPdf ?? 'I');
