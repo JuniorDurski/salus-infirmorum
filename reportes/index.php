@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../backend/conexion.php';
 require_once __DIR__ . '/../backend/seguridad.php';
+require_once __DIR__ . '/../backend/laboratorio_catalogo.php';
 requerirAutenticacion($conexion, 'reportes.imprimir');
 
 // ==========================
@@ -18,40 +19,15 @@ if ($designacion === '') {
 }
 
 // ==========================
-// MAPA DESIGNACIÓN → INFORME
-// ==========================
-$mapaInformes = [
-    'ACADEMIL' => 'informe_academil.php',
-    
-    'ISEPOL'   => 'informe_isepol.php',
-    'ACADEPOL'   => 'informe_colepol.php',
-    'COLEPOL'   => 'informe_colepol.php',
-
-    'DISERGEMIL'   => 'informe_disergemil.php',
-
-    'DISERSANFA'   => 'informe_disersanfa.php',
-
-    'LICEMIL'   => 'informe_licemil.php',
-    'LICEMIL | CARDENAS'   => 'informe_licemil.php',
-    'LICEMIL | SANTOS'   => 'informe_licemil.php',
-
-    'COMISOE'   => 'informe_comisoe.php',
-    'DIGETREN'   => 'informe_digetren.php',
-
-    'DROGAS'   => 'informe_drogas.php',
-
-    'EMABEL'   => 'informe_emabel.php',
-    // agregar más informes aquí
-];
-
-// ==========================
 // VERIFICAR DESIGNACIÓN
+// (el mapa designación → informe está en laboratorio_catalogo.php)
 // ==========================
-if (!isset($mapaInformes[$designacion])) {
+$informe = informeLaboratorioDeEscuela($designacion);
+if ($informe === null) {
     die('Designación no válida');
 }
 
-$archivo = $mapaInformes[$designacion];
+$archivo = "informe_{$informe}.php";
 ?>
 
 <!DOCTYPE html>

@@ -156,6 +156,13 @@ La migración `V19` registra como escuelas activas todas las designaciones que
 seleccionan plantillas en `reportes/index.php`. Incluye por separado ACADEPOL,
 COLEPOL e ISEPOL aunque compartan informe, y las tres variantes de LICEMIL.
 
+La migración `V64` agrega el permiso `reportes.lab.editar` (ADMIN y PROFESIONAL) para cargar y
+corregir resultados desde INFORME LAB. Los exámenes de cada informe están en `reportes/examenes/` y
+la escuela que usa cada uno en `backend/laboratorio_catalogo.php`. Los valores se guardan en
+`resultados_estudio`; cada cambio queda en la lista `ediciones` del mismo JSON (anterior, nuevo,
+usuario y fecha). Lo que no se carga a mano se sigue completando al imprimir con un valor generado,
+y el editor lo muestra como "Generado".
+
 ## Imágenes en informes ECO
 
 La migración `V21` permite asociar hasta dos imágenes opcionales a cada informe

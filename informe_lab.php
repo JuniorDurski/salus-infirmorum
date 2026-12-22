@@ -1,9 +1,28 @@
 <?php
 include 'conexion.php';
 $usuarioAutenticado = requerirAutenticacion($conexion, 'reportes.imprimir');
+$puedeEditarLab = tienePermiso($usuarioAutenticado, 'reportes.lab.editar');
 $tituloPagina = 'Informe LAB';
 include 'menu.php';
 ?>
+
+<style>
+.lab-editor { display: grid; gap: 16px; }
+.lab-editor h3 { margin: 0; }
+.lab-editor h4 { margin: 14px 0 0; color: var(--muted); font-size: .82rem; }
+.lab-grupo { border: 1px solid var(--border); border-radius: 12px; padding: 15px; }
+.lab-fila { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1fr); gap: 4px 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.lab-fila:last-child { border-bottom: 0; padding-bottom: 0; }
+.lab-fila label { margin: 0; overflow-wrap: anywhere; }
+.lab-valor { display: flex; align-items: center; gap: 8px; }
+.lab-valor input { flex: 1 1 0; min-width: 0; }
+.lab-referencia { margin: 0; font-size: .78rem; white-space: pre-line; overflow-wrap: anywhere; max-height: 6.5em; overflow-y: auto; }
+@media (max-width: 820px) {
+    .lab-grupo { padding: 12px; }
+    .lab-fila { grid-template-columns: minmax(0, 1fr); }
+    .lab-valor input { font-size: 16px; min-height: 44px; }
+}
+</style>
 
 <div class="page-header">
     <div><span class="eyebrow">Postulantes · Documentos</span><h1>Informe LAB</h1><p>Filtre postulantes y genere informes sin modificar sus plantillas PDF.</p></div>
@@ -32,6 +51,25 @@ include 'menu.php';
     </table></div>
 </section>
 
+<?php if ($puedeEditarLab): ?>
+<dialog class="modal modal-medium" id="modalLab">
+    <form id="frmLab" class="modal-form" novalidate>
+        <div class="modal-header">
+            <div><span class="eyebrow">Resultados de laboratorio</span><h2 id="labPostulante">Editar resultados</h2></div>
+            <button class="icon-button" type="button" onclick="cerrarEditorLab()" aria-label="Cerrar">×</button>
+        </div>
+        <div class="modal-body">
+            <p class="help-text" id="labAviso" style="margin-top:0"></p>
+            <div class="lab-editor" id="labEditor"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn-secondary" type="button" onclick="cerrarEditorLab()">Cancelar</button>
+            <button type="submit" id="btnGuardarLab">Guardar resultados</button>
+        </div>
+    </form>
+</dialog>
+<?php endif; ?>
+
 <dialog class="modal modal-small" id="modalDrogas">
     <form id="frmDrogas" class="modal-form">
         <div class="modal-header">
@@ -53,7 +91,9 @@ include 'menu.php';
 </dialog>
 
 <script>
+const puedeEditarLab=<?= $puedeEditarLab ? 'true' : 'false' ?>;
 let idsActuales=[];
+let postulantesLab=[];
 async function cargarEscuelas(){
     try{const data=await Salus.json('backend/designacionesDAO.php?q=listar');f_designacion.innerHTML='<option value="">Todas las escuelas</option>'+data.map(d=>`<option value="${d.id_escuela}">${Salus.escape(d.nombre)}</option>`).join('');}
     catch(error){Salus.toast(error.message,'error');}
@@ -61,12 +101,12 @@ async function cargarEscuelas(){
 async function buscar(){
     const params=new URLSearchParams({q:'buscar',texto:txtBuscar.value,designacion:f_designacion.value,fecha:f_fecha.value,orden:'orden_dia'});
     try{
-        const data=await Salus.json('backend/postulantesDAO.php?'+params);idsActuales=data.map(p=>p.id_postulante);resumen.textContent=`${data.length} postulante(s) encontrado(s)`;
+        const data=await Salus.json('backend/postulantesDAO.php?'+params);postulantesLab=data;idsActuales=data.map(p=>p.id_postulante);resumen.textContent=`${data.length} postulante(s) encontrado(s)`;
         tabla.innerHTML=data.length?data.map(p=>`<tr>
             <td><strong>${Salus.escape(Salus.ordenNombre(p))}</strong><br><small>${Salus.escape(p.codigo_informe || '')}</small></td><td>${Salus.escape(Salus.cedula(p.ci))}</td>
             <td>${Salus.escape(p.edad)} años<br><small>${Salus.escape(p.sexo)}</small></td><td>${Salus.escape(p.escuela||'—')}</td>
             <td><span class="badge badge-muted">${Salus.escape(formatoGrupoSanguineo(p.grupo_sanguineo)||'—')}</span></td>
-            <td><button class="btn-small btn-secondary btn-print" onclick="imprimirUno(${Number(p.id_postulante)})"><span>Imprimir<span class="solo-pc"> individualmente</span></span></button></td>
+            <td><div class="table-actions">${puedeEditarLab?`<button type="button" class="btn-small btn-secondary" onclick="editarLab(${Number(p.id_postulante)})">Editar resultados</button>`:''}<button type="button" class="btn-small btn-secondary btn-print" title="Imprimir individualmente" onclick="imprimirUno(${Number(p.id_postulante)})"><span>Imprimir</span></button></div></td>
         </tr>`).join(''):'<tr><td colspan="6" class="empty-state">No hay coincidencias para esos filtros.</td></tr>';
     }catch(error){Salus.toast(error.message,'error');}
 }
@@ -94,6 +134,68 @@ frmDrogas.addEventListener('submit',event=>{
     modalDrogas.close();
 });
 function imprimirUno(id){enviarInforme('reportes/index.php',[id],false);}
+// ---------- Edición de resultados ----------
+const ORIGENES_LAB={vacio:['badge-muted','Sin cargar'],generado:['badge-warn','Generado'],cargado:['badge-success','Cargado']};
+let postulanteLabActual=null;
+const camposLab=()=>[...labEditor.querySelectorAll('input[data-examen]')];
+const cambiadosLab=()=>camposLab().filter(campo=>campo.value.trim()!==campo.defaultValue.trim());
+
+async function editarLab(id){
+    const postulante=postulantesLab.find(p=>Number(p.id_postulante)===Number(id));
+    if(!postulante)return;
+    try{
+        const detalle=await Salus.json('backend/informesLabDAO.php?'+new URLSearchParams({q:'detalle',id_postulante:id}));
+        postulanteLabActual=Number(id);
+        labPostulante.textContent=Salus.ordenNombre(postulante);
+        const pendientes=detalle.resultados.filter(r=>r.origen!=='cargado').length;
+        labAviso.textContent=(detalle.tiene_informe?'':'La escuela de este postulante no tiene informe propio: solo se muestran las 5 Drogas. ')
+            +(pendientes?`${pendientes} de ${detalle.resultados.length} exámenes no tienen un resultado cargado por el laboratorio. Los que queden "Sin cargar" se completan con un valor generado al imprimir.`:'Todos los exámenes tienen un resultado cargado.');
+        pintarEditorLab(detalle.resultados);
+        modalLab.showModal();
+        modalLab.querySelector('.modal-body').scrollTop=0;
+    }catch(error){Salus.toast(error.message,'error');}
+}
+function pintarEditorLab(resultados){
+    const atributo=texto=>Salus.escape(texto).replace(/"/g,'&quot;');
+    const grupos=new Map();
+    resultados.forEach(r=>{
+        if(!grupos.has(r.examen))grupos.set(r.examen,new Map());
+        const secciones=grupos.get(r.examen);
+        if(!secciones.has(r.seccion))secciones.set(r.seccion,[]);
+        secciones.get(r.seccion).push(r);
+    });
+    labEditor.innerHTML=[...grupos].map(([examen,secciones])=>`<section class="lab-grupo"><h3>${Salus.escape(examen)}</h3>${[...secciones].map(([seccion,filas])=>
+        (seccion?`<h4>${Salus.escape(seccion)}</h4>`:'')+filas.map(r=>`<div class="lab-fila">
+            <label for="${r.id}">${Salus.escape(r.nombre)}${r.unidad?` <small class="help-text">(${Salus.escape(r.unidad)})</small>`:''}</label>
+            <div class="lab-valor"><input id="${r.id}" data-examen="${r.id}" maxlength="200" autocomplete="off" value="${atributo(r.valor)}"><span class="badge ${ORIGENES_LAB[r.origen][0]}">${ORIGENES_LAB[r.origen][1]}</span></div>
+            <p class="help-text lab-referencia">${Salus.escape(r.referencia)}</p>
+        </div>`).join('')).join('')}</section>`).join('');
+}
+function cerrarEditorLab(){
+    if(cambiadosLab().length&&!confirm('Hay resultados sin guardar. ¿Cerrar de todos modos?'))return;
+    modalLab.close();
+}
+if(puedeEditarLab){
+    // La tecla Escape también avisa si hay cambios.
+    modalLab.addEventListener('cancel',event=>{event.preventDefault();cerrarEditorLab();});
+    frmLab.addEventListener('submit',async event=>{
+        event.preventDefault();
+        const cambiados=cambiadosLab();
+        if(!cambiados.length){Salus.toast('No hay resultados modificados.','error');return;}
+        const vacio=cambiados.find(campo=>!campo.value.trim());
+        if(vacio){Salus.toast('Un resultado guardado no puede quedar vacío.','error');vacio.focus();return;}
+        btnGuardarLab.disabled=true;
+        try{
+            await Salus.json('backend/informesLabDAO.php?q=guardar',{method:'POST',sinRedirigir:true,body:Salus.form({
+                id_postulante:postulanteLabActual,
+                resultados:JSON.stringify(Object.fromEntries(cambiados.map(campo=>[campo.dataset.examen,campo.value.trim()])))
+            })});
+            modalLab.close();
+            Salus.toast('Resultados de laboratorio guardados.');
+        }catch(error){Salus.toast(error.message,'error');}
+        finally{btnGuardarLab.disabled=false;}
+    });
+}
 Salus.filtrosAutomaticos([txtBuscar,f_designacion,f_fecha],buscar);
 cargarEscuelas().then(buscar);
 </script>
