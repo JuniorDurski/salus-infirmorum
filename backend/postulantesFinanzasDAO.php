@@ -252,8 +252,9 @@ function guardarConvenio(mysqli $db): void
     $id = (int) ($_POST['id_arreador_escuela'] ?? 0);
     $idArreador = enteroPositivo($_POST['id_arreador'] ?? 0, 'Seleccione un arreador.');
     $idEscuela = enteroPositivo($_POST['id_escuela'] ?? 0, 'Seleccione una escuela.');
-    $totalHombre = montoValido($_POST['monto_total_hombre'] ?? '', 'El cobro para hombres');
-    $totalMujer = montoValido($_POST['monto_total_mujer'] ?? '', 'El cobro para mujeres');
+    // Se admite 0: los convenios PARTICULAR nacen sin tarifa (V70).
+    $totalHombre = montoValido($_POST['monto_total_hombre'] ?? '', 'El cobro para hombres', true);
+    $totalMujer = montoValido($_POST['monto_total_mujer'] ?? '', 'El cobro para mujeres', true);
     $comision = montoValido($_POST['comision_arreador'] ?? '', 'La comisión', true);
     $clinica = montoValido($_POST['monto_clinica'] ?? '', 'El importe para la clínica', true);
     $ordenInicio = trim((string) ($_POST['orden_inicio'] ?? '1'));
@@ -271,7 +272,7 @@ function guardarConvenio(mysqli $db): void
     if ($id > 0) {
         $stmt = $db->prepare(
             'SELECT ae.id_arreador, ae.id_escuela, ae.orden_inicio,
-                    ae.monto_total_hombre, ae.monto_total_mujer, ae.comision_arreador, ae.monto_clinica,
+                    ae.monto_total_hombre, ae.monto_total_mujer,
                     COUNT(DISTINCT ap.id_arreador_postulante) AS asignaciones,
                     COUNT(pg.id_pago) AS pagos
              FROM postulantes_arreador_escuela ae
@@ -281,7 +282,7 @@ function guardarConvenio(mysqli $db): void
                     ON pg.id_arreador_postulante = ap.id_arreador_postulante
              WHERE ae.id_arreador_escuela = ?
              GROUP BY ae.id_arreador_escuela, ae.id_arreador, ae.id_escuela, ae.orden_inicio,
-                      ae.monto_total_hombre, ae.monto_total_mujer, ae.comision_arreador, ae.monto_clinica'
+                      ae.monto_total_hombre, ae.monto_total_mujer'
         );
         $stmt->bind_param('i', $id);
         $stmt->execute();
@@ -289,13 +290,12 @@ function guardarConvenio(mysqli $db): void
         if ($actual === null) {
             errorFinanzas('No se encontró el convenio.');
         }
-        $cambiaImportes = montoCentavos($actual['monto_total_hombre']) !== montoCentavos($totalHombre)
-            || montoCentavos($actual['monto_total_mujer']) !== montoCentavos($totalMujer)
-            || montoCentavos($actual['comision_arreador']) !== montoCentavos($comision)
-            || montoCentavos($actual['monto_clinica']) !== montoCentavos($clinica);
-        // Con pagos ya registrados solo se puede cambiar el orden de inicio.
-        if ((int) $actual['pagos'] > 0 && $cambiaImportes) {
-            errorFinanzas('El convenio ya tiene pagos y sus importes no pueden modificarse.');
+        $cambiaCobro = montoCentavos($actual['monto_total_hombre']) !== montoCentavos($totalHombre)
+            || montoCentavos($actual['monto_total_mujer']) !== montoCentavos($totalMujer);
+        // El cobro define el saldo de los postulantes: con pagos registrados queda fijo.
+        // La comisión y lo que queda para la clínica no afectan el saldo y siguen editables.
+        if ((int) $actual['pagos'] > 0 && $cambiaCobro) {
+            errorFinanzas('El convenio ya tiene pagos: el cobro a hombres y mujeres no puede modificarse. La comisión y lo que queda para la clínica sí.');
         }
         if ((int) $actual['asignaciones'] > 0
             && ((int) $actual['id_arreador'] !== $idArreador || (int) $actual['id_escuela'] !== $idEscuela)) {

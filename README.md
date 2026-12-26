@@ -89,6 +89,12 @@ parciales y saldos. La migración `V28` separa la configuración en
 el importe de la clínica en un dato manual. `postulantes.php` conserva la lista,
 las asignaciones y los pagos; `pacientes.php` no se modifica.
 
+La comisión del arreador y lo que queda para la clínica se pueden editar aunque el
+convenio ya tenga pagos; el cobro a hombres y mujeres no, porque define el saldo de
+los postulantes. La migración `V70` permite cobros
+en 0 y agrega a cada escuela sin convenio PARTICULAR uno del año en curso, con
+orden de inicio 100 e importes en 0 para completar desde la pantalla.
+
 La escuela y el convenio de cobro se conservan en el navegador hasta borrar la
 selección. Después de guardar o localizar un postulante se pueden preparar uno
 o varios medios de pago; la asignación y todos los pagos se registran juntos en
