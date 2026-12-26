@@ -46,6 +46,8 @@ foreach ($pacientes as $index => $p) {
     =========================== */
     include 'asignacion_valor.php';
 
+    $hba1c = valorHbA1c();
+
     /* ===========================
        EXÁMENES APLICADOS A CADA PACIENTE
     =========================== */

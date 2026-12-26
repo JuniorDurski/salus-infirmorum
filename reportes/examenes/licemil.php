@@ -45,7 +45,8 @@
                 ["ACIDO URICO",         $au, "", "H: 2,5 - 6,0 M: 1,5 - 5,0"],
                 ["GOT (AST) CINETICO",  $got, "U/L", "H: hasta 42 <br>M: hasta 32<br>"],
                 ["GPT (ALT) CINETICO",  $gpt, "U/L", "H: hasta 42 <br>M: hasta 32<br>"],
-                ["FOSFATASA ALCALINA",  $fa, "U/L", "Adultos: 65 - 300 Niños: hasta 645"]
+                ["FOSFATASA ALCALINA",  $fa, "U/L", "Adultos: 65 - 300 Niños: hasta 645"],
+                ["HEMOGLOBINA GLICOSILADA", $hba1c, "%", "BUEN CONTROL: HASTA 6.3% <br>MAL CONTROL: MAYOR A 7% <br>NO DIABETICO: MENOR A 3%."]
             ],
             "PERFIL LIPIDICO" => [
                 ["COLESTEROL",          $col, "mg/dl", "Deseable: menor a 190, <br>riesgo medio: 190 -239, <br>riesgo alto: > 239"],
@@ -111,6 +112,12 @@
                 ["T4 - Tiroxina Total", $t4, 
                     "ug/dL", "Adultos: 4,5 - 12,9 <br>Embrazada: 1,75 - 18,7 <br>Niños: 3,5 - 16,0"],
                 
+
+                ["VDRL (cuantitativo)", "NO REACTIVO", "", "NO REACTIVO
+                    <br>-MÉTODO: Floculación
+                    <br>-Este resultado indica el estado serológico del paciente y debe ser asociado a la historia clínica y epidemiológica.
+                    <br>-FALSO NEGATIVO: Puede ocurrir en la Sífilis Tardía.
+                    <br>-FALSO POSITIVO: Puede ocurrir en ancianos, portadores de enfermedades autoinmunes, malaria, mononucleosis, brucelosis, hepatitis, lepra, portadores de HIV, embarazadas, drogadictos, e infecciones bacterianas"],
 
                 ["PCR Proteina C Reactiva - sangre", "Inferior a 6 mg/L", 
                     "mg/L", "Inferior a 6 mg/L <br>METODO: Aglutinacion de latex"],
