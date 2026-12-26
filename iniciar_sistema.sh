@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # =====================================================================
 #  SALUS INFIRMORUM - Levantar el sistema
-#  1) Inicia MySQL y Apache (XAMPP), corrigiendo errores comunes.
+#  1) Inicia MySQL y Apache (XAMPP), corrigiendo errores comunes. Si MySQL esta
+#     colgado lo cierra, copia los datos, repara sus tablas internas y lo reinicia.
+#     Pide permiso de administrador solo si Windows no deja cerrar un proceso.
 #  2) Intenta publicarlo en Internet con el tunel de Cloudflare.
 #  3) Si el tunel no funciona, deja el sistema en modo LOCAL / WiFi.
 #  Al final indica en que direccion quedo activo.
@@ -51,6 +53,28 @@ nombre_proceso() {
 proceso_corriendo() {
     tasklist //FI "IMAGENAME eq $1" //NH 2>/dev/null | grep -qi "$1"
 }
+ruta_proceso() { # vacio si el proceso es de otro usuario o de administrador
+    powershell.exe -NoProfile -Command "(Get-Process -Id $1 -ErrorAction SilentlyContinue).Path" 2>/dev/null | tr -d '\r'
+}
+esperar_cierre() { # pid segundos
+    local i
+    for ((i=0; i<$2; i++)); do
+        [ "$(nombre_proceso "$1" | grep -ci '\.exe$')" = "0" ] && return 0
+        sleep 1
+    done
+    return 1
+}
+# Cierra un proceso a la fuerza. Si Windows lo impide, pide permiso de administrador.
+terminar_pid() { # pid nombre
+    taskkill //F //T //PID "$1" >/dev/null 2>&1
+    esperar_cierre "$1" 5 && return 0
+    amarillo "Windows no deja cerrar $2 (PID $1). Acepte el permiso de administrador..."
+    powershell.exe -NoProfile -Command \
+      "Start-Process taskkill.exe -ArgumentList '/F /T /PID $1' -Verb RunAs -Wait -WindowStyle Hidden" >/dev/null 2>&1
+    esperar_cierre "$1" 10 && return 0
+    rojo "No se pudo cerrar $2 (PID $1). Reinicie la computadora y vuelva a ejecutar."
+    return 1
+}
 # Inicia un programa oculto y separado de esta ventana
 lanzar_oculto() {
     local exe="$1"; shift
@@ -72,46 +96,207 @@ codigo_http() {
 }
 
 # ---------- MySQL ----------
+# Que el puerto 3306 este abierto no alcanza: MySQL puede quedar colgado, aceptar
+# la conexion y no contestar nunca. "ping" da bien aunque la clave sea incorrecta.
+mysql_responde() {
+    timeout 10 "$XAMPP/mysql/bin/mysqladmin.exe" --no-defaults -h 127.0.0.1 -P 3306 \
+        -u root --connect-timeout=4 ping >/dev/null 2>&1
+}
+esperar_mysql() { # segundos
+    local fin=$((SECONDS + $1))
+    while :; do
+        mysql_responde && return 0
+        [ $SECONDS -ge $fin ] && return 1
+        sleep 1
+    done
+}
+# PID del mysqld de XAMPP aunque todavia no escuche en el puerto
+pid_mysql_xampp() {
+    powershell.exe -NoProfile -Command \
+      "(Get-Process mysqld -ErrorAction SilentlyContinue | Where-Object { \$_.Path -like '$(win "$XAMPP")\\*' } | Select-Object -First 1).Id" \
+      2>/dev/null | tr -d '\r'
+}
+
+# Falso si el MySQL actual se inicio sin redirigir la salida (p. ej. desde el panel de
+# XAMPP): su registro queda cortado antes de "ready" porque sigue dentro de una tabla.
+registro_mysql_sano() {
+    local registro="$XAMPP/mysql/data/mysql_error.log"
+    [ -f "$registro" ] || return 0
+    tac "$registro" | awk '/ready for connections/ {ok=1; exit} /Starting MariaDB/ {exit} END {exit !ok}'
+}
+# Apagado normal, sin riesgo para los datos
+apagar_mysql() { # pid
+    timeout 20 "$XAMPP/mysql/bin/mysqladmin.exe" --no-defaults -h 127.0.0.1 -P 3306 \
+        -u root --connect-timeout=4 shutdown >/dev/null 2>&1 && esperar_cierre "$1" 60
+}
+
+# Copia completa de los datos, con MySQL detenido. Como maximo una por semana.
+respaldar_datos() {
+    local reciente destino necesita libre
+    reciente=$(find "$XAMPP/mysql" -maxdepth 1 -type d -name 'data_respaldo_*' ! -name '*.parcial' -mtime -7 2>/dev/null | head -1)
+    if [ -n "$reciente" ]; then
+        echo "Ya hay una copia de los datos de esta semana: $(win "$reciente")"
+        return 0
+    fi
+    destino="$XAMPP/mysql/data_respaldo_$(date +%Y%m%d_%H%M%S)"
+    necesita=$(du -sk "$XAMPP/mysql/data" | cut -f1)
+    libre=$(df -Pk "$XAMPP" | awk 'NR==2 {print $4}')
+    if [ "$libre" -lt $((necesita * 2)) ]; then
+        amarillo "No hay espacio en disco para copiar los datos completos."
+        return 1
+    fi
+    echo "Copiando los datos antes de reparar (puede tardar unos minutos)..."
+    if cp -r "$XAMPP/mysql/data" "$destino.parcial" && mv "$destino.parcial" "$destino"; then
+        verde "Copia de los datos: $(win "$destino")"
+        return 0
+    fi
+    amarillo "No se pudo completar la copia de los datos."
+    return 1
+}
+
+# Revisa las tablas internas de MySQL (usuarios y permisos) y repara las danadas.
+# No toca las bases del sistema. MySQL debe estar detenido.
+reparar_tablas_sistema() {
+    local datos="$XAMPP/mysql/data" chk="$XAMPP/mysql/bin/aria_chk.exe"
+    local opciones=("--datadir=$(win "$datos")" "--tmpdir=$(win "$XAMPP/tmp")" -s)
+    [ -x "$chk" ] || return 0
+    if proceso_corriendo mysqld.exe; then
+        amarillo "Hay otro MySQL abierto: no se revisan las tablas internas esta vez."
+        return 0
+    fi
+
+    local tabla copia="" fallo=0
+    for tabla in "$datos"/mysql/*.MAI; do
+        [ -f "$tabla" ] || continue
+        "$chk" "${opciones[@]}" -c "$(win "$tabla")" >/dev/null 2>&1 && continue
+
+        if [ -z "$copia" ]; then
+            copia="$XAMPP/mysql/tablas_sistema_respaldo_$(date +%Y%m%d_%H%M%S)"
+            if ! { mkdir -p "$copia" && cp -r "$datos/mysql" "$copia/" && cp "$datos"/aria_log* "$copia/"; }; then
+                rojo "No se pudieron respaldar las tablas internas; no se repara nada."
+                return 1
+            fi
+        fi
+        amarillo "Tabla interna danada: $(basename "$tabla" .MAI). Reparando..."
+        "$chk" "${opciones[@]}" -r "$(win "$tabla")" >/dev/null 2>&1
+        if ! "$chk" "${opciones[@]}" -c "$(win "$tabla")" >/dev/null 2>&1; then
+            "$chk" "${opciones[@]}" --safe-recover "$(win "$tabla")" >/dev/null 2>&1
+        fi
+        if "$chk" "${opciones[@]}" -c "$(win "$tabla")" >/dev/null 2>&1; then
+            verde "Reparada: $(basename "$tabla" .MAI)"
+        else
+            rojo "No se pudo reparar $(basename "$tabla" .MAI); se deja como estaba."
+            cp "$copia/mysql/$(basename "$tabla" .MAI)".MA? "$datos/mysql/"
+            fallo=1
+        fi
+    done
+    [ -n "$copia" ] && echo "Tablas internas originales: $(win "$copia")"
+    return $fallo
+}
+
+# Arranca mysqld y espera a que conteste de verdad
+arrancar_mysql() {
+    # Correccion: archivo .pid viejo de un cierre inesperado
+    local f
+    for f in "$XAMPP"/mysql/data/*.pid; do
+        [ -f "$f" ] && { amarillo "Borrando PID viejo: $(basename "$f")"; rm -f "$f"; }
+    done
+    echo "Iniciando MySQL..."
+    # La salida DEBE ir a archivos. Con solo "-WindowStyle Hidden" (y sin redirigir),
+    # mysqld pierde su registro al arrancar y escribe los mensajes dentro de una tabla
+    # interna cualquiera (mysql.db, proxies_priv...), danandola en cada inicio.
+    powershell.exe -NoProfile -Command \
+      "Start-Process -FilePath '$(win "$XAMPP/mysql/bin/mysqld.exe")' -ArgumentList '--defaults-file=$(win "$XAMPP/mysql/bin/my.ini") --standalone' -WindowStyle Hidden -RedirectStandardOutput '$(win "$XAMPP/tmp")\\mysql_salida.log' -RedirectStandardError '$(win "$XAMPP/tmp")\\mysql_errores.log'" >/dev/null 2>&1
+    esperar_puerto 3306 60 && esperar_mysql 30
+}
+
 iniciar_mysql() {
     titulo "MySQL"
-    local pid
+    local pid ruta
     pid=$(pid_en_puerto 3306)
-    if [ -n "$pid" ]; then
-        if [ "$(nombre_proceso "$pid")" = "mysqld.exe" ]; then
-            verde "MySQL ya esta corriendo (puerto 3306)."
-            return 0
-        fi
+    if [ -n "$pid" ] && [ "$(nombre_proceso "$pid")" != "mysqld.exe" ]; then
         rojo "El puerto 3306 esta ocupado por '$(nombre_proceso "$pid")' (PID $pid)."
         rojo "Cierre ese programa (otro MySQL/MariaDB instalado) y vuelva a ejecutar."
         return 1
     fi
-
-    # Correccion: archivo .pid viejo de un cierre inesperado
-    if ! proceso_corriendo mysqld.exe; then
-        for f in "$XAMPP"/mysql/data/*.pid; do
-            [ -f "$f" ] && { amarillo "Borrando PID viejo: $(basename "$f")"; rm -f "$f"; }
-        done
+    if [ -z "$pid" ]; then
+        pid=$(pid_mysql_xampp)
+        # Corre pero aun no escucha: puede estar recuperandose de un apagado brusco
+        [ -n "$pid" ] && { echo "MySQL esta arrancando, esperando..."; esperar_puerto 3306 60; }
     fi
 
-    echo "Iniciando MySQL..."
-    lanzar_oculto "$XAMPP/mysql/bin/mysqld.exe" "--defaults-file=$(win "$XAMPP/mysql/bin/my.ini") --standalone"
-    if esperar_puerto 3306 25; then
-        verde "MySQL iniciado."
-        return 0
+    if [ -n "$pid" ]; then
+        if esperar_mysql 20; then
+            if registro_mysql_sano; then
+                verde "MySQL ya esta corriendo y responde (puerto 3306)."
+                return 0
+            fi
+            amarillo "MySQL responde, pero se inicio de una forma que dana sus tablas internas"
+            amarillo "(puede pasar al iniciarlo desde el panel de XAMPP). Reiniciandolo bien..."
+            if ! apagar_mysql "$pid"; then
+                amarillo "No se pudo apagar de forma normal; se deja como esta."
+                mysql_responde && return 0
+                return 1
+            fi
+            pid=""
+        fi
     fi
+
+    if [ -n "$pid" ]; then
+        ruta=$(ruta_proceso "$pid")
+        if [ -n "$ruta" ] && [[ "${ruta,,}" != "$(win "$XAMPP" | tr '[:upper:]' '[:lower:]')"\\* ]]; then
+            rojo "El MySQL del puerto 3306 no es el de XAMPP y no responde: $ruta"
+            rojo "Cierrelo y vuelva a ejecutar."
+            return 1
+        fi
+        amarillo "MySQL esta corriendo pero NO responde (colgado). Reiniciandolo..."
+        terminar_pid "$pid" "MySQL" || return 1
+        respaldar_datos
+    fi
+
+    reparar_tablas_sistema
+
+    local intento
+    for intento in 1 2; do
+        if arrancar_mysql; then
+            verde "MySQL iniciado y respondiendo."
+            return 0
+        fi
+        pid=$(pid_mysql_xampp)
+        [ -z "$pid" ] && break       # se cerro solo: el motivo esta en el registro
+        amarillo "MySQL arranco pero no responde (intento $intento de 2)."
+        terminar_pid "$pid" "MySQL" || return 1
+        reparar_tablas_sistema
+    done
 
     rojo "MySQL no pudo iniciar. Ultimas lineas del registro:"
     local errlog
-    errlog=$(ls -t "$XAMPP"/mysql/data/*.err 2>/dev/null | head -1)
+    errlog=$(ls -t "$XAMPP"/mysql/data/mysql_error.log "$XAMPP"/mysql/data/*.err 2>/dev/null | head -1)
     [ -n "$errlog" ] && tail -n 15 "$errlog"
-    if [ -n "$errlog" ] && grep -qiE "aria|crashed|corrupt" <(tail -n 40 "$errlog"); then
-        amarillo "Parece una tabla/log danado por un apagado brusco."
-        amarillo "Solucion habitual: restaurar desde C:\\xampp\\mysql\\backup (haga copia de 'data' antes)."
+    if [ -n "$errlog" ] && grep -qiE "crashed|corrupt" <(tail -n 40 "$errlog"); then
+        amarillo "Parece un dano por apagado brusco. NO borre la carpeta C:\\xampp\\mysql\\data:"
+        amarillo "ahi estan los datos. Copiela completa antes de intentar cualquier arreglo."
     fi
     return 1
 }
 
 # ---------- Apache ----------
+cerrar_apache() {
+    local pid
+    pid=$(pid_en_puerto 80)
+    [ -z "$pid" ] || [ "$(nombre_proceso "$pid")" != "httpd.exe" ] || terminar_pid "$pid" "Apache"
+}
+# El login usa PHP y la base de datos: si contesta, el sistema funciona completo
+sitio_responde() {
+    CODIGO_SITIO=$(codigo_http "http://127.0.0.1:$PUERTO_LOCAL/login.php" 15)
+    [[ "$CODIGO_SITIO" =~ ^(200|301|302|303)$ ]]
+}
+comprobar_sitio() {
+    sitio_responde && return 0
+    amarillo "El sitio no responde (codigo $CODIGO_SITIO). Reiniciando Apache..."
+    cerrar_apache && iniciar_apache && sitio_responde
+}
+
 iniciar_apache() {
     titulo "Apache"
     local pid80
@@ -120,8 +305,7 @@ iniciar_apache() {
         verde "Apache ya esta corriendo (puerto 80)."
         if [ -z "$(pid_en_puerto $PUERTO_TUNEL)" ] || [ -z "$(pid_en_puerto $PUERTO_LOCAL)" ]; then
             amarillo "Pero no escucha en $PUERTO_TUNEL/$PUERTO_LOCAL (tunel/WiFi). Reiniciando Apache..."
-            taskkill //F //IM httpd.exe >/dev/null 2>&1
-            sleep 2
+            cerrar_apache || return 1
         else
             return 0
         fi
@@ -269,6 +453,15 @@ printf '\033[1m SALUS INFIRMORUM - arranque del sistema \033[0m\n'
 iniciar_mysql  || { rojo "No se puede continuar sin MySQL."; read -rp "Enter para salir"; exit 1; }
 iniciar_apache || { rojo "No se puede continuar sin Apache."; read -rp "Enter para salir"; exit 1; }
 
+if ! comprobar_sitio; then
+    titulo "EL SISTEMA NO ESTA FUNCIONANDO"
+    rojo " MySQL y Apache corren, pero el login no responde (codigo $CODIGO_SITIO)."
+    echo " Revise: $(win "$XAMPP/php/logs/php_error_log")"
+    echo "         $(win "$XAMPP/apache/logs/error.log")"
+    read -rp "Enter para salir" _ || true
+    exit 1
+fi
+
 MODO="local"
 if [ $SOLO_LOCAL -eq 0 ]; then
     iniciar_tunel && MODO="internet"
@@ -276,8 +469,6 @@ fi
 
 IP=$(ip_lan)
 URL_LOCAL="http://localhost:$PUERTO_LOCAL/"
-c=$(codigo_http "http://127.0.0.1:$PUERTO_LOCAL/login.php" 8)
-[[ "$c" =~ ^(200|301|302)$ ]] || amarillo "Aviso: el sitio local :$PUERTO_LOCAL respondio con codigo $c."
 
 titulo "SISTEMA ACTIVO"
 if [ "$MODO" = "internet" ]; then
