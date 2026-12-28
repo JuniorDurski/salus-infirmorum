@@ -164,6 +164,8 @@ Usar siempre la misma estructura; el tamaño en celular sale solo:
   está en `paises.formato_celular` (sin el prefijo) y el ejemplo en `ejemplo_celular`; se valida igual
   en la pantalla y en el servidor (`exigirCelular()`).
   La lista cerrada muestra solo el prefijo; abierta, el prefijo y el país.
+- **CI, nombre y sexo de un usuario:** `camposIdentidad()` de `identidad.js`. Busca la CI, completa nombre y
+  sexo y bloquea el nombre (`input.bloqueado`). Ver `usuarios.php` y `perfil.php`.
 - **WhatsApp:** un celular de solo lectura se muestra con `Consultorio.enlaceWhatsapp(telefono, texto)`
   dentro de `listaDatos()`. Sin texto, solo saluda; para un turno, `Consultorio.mensajeAgendamiento(a)`.
   El nombre de la clínica sale de `NOMBRE_EMPRESA`, en la tabla `configuraciones`.

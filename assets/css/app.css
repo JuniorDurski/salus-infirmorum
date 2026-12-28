@@ -88,6 +88,7 @@ input[type="file"]:disabled::file-selector-button { opacity: .55; cursor: not-al
 input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); width: 17px; height: 17px; }
 input[type="file"] { max-width: 100%; color: var(--muted); }
+input.bloqueado:not(#_) { border-style: dashed; background: var(--surface-2); cursor: not-allowed; }
 input[data-uppercase], textarea[data-uppercase] { text-transform: uppercase; }
 /* Solo mientras se escribe: al salir del campo el valor queda en mayúsculas, con las unidades (mg, ml) intactas. */
 [data-mayusculas]:focus, .campos-mayusculas select { text-transform: uppercase; }
@@ -550,6 +551,7 @@ th[aria-sort="descending"] .th-orden::after { content: '↓'; opacity: 1; color:
 .modal .mensaje:empty { min-height: 0; margin: 0; }
 .modal-footer .btn-danger:first-child { margin-right: auto; }
 .datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 18px; margin: 0; }
+.datos .previsualizacion { max-width: 100%; }
 .datos dt { color: var(--muted); font-size: .78rem; }
 .datos dd { margin: 2px 0 0; font-weight: 650; overflow-wrap: anywhere; }
 .titulo-bloque { margin: 6px 0 10px; font-size: 1rem; }

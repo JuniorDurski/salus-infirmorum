@@ -2,6 +2,8 @@
 
 require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/seguridad.php';
+require_once __DIR__ . '/pacientes_service.php';
+require_once __DIR__ . '/cedulas_service.php';
 
 $q = $_GET['q'] ?? '';
 
@@ -43,18 +45,30 @@ try {
 
         case 'configuracion':
             $identidad = requerirAutenticacion($conexion, 'perfil.editar', true);
-            obtenerConfiguracion($conexion, $identidad['id_usuario']);
+            perfilUsuario($conexion, idPerfilElegido($identidad, $_GET['id'] ?? 0));
             break;
 
         case 'guardar_configuracion':
             $identidad = requerirAutenticacion($conexion, 'perfil.editar', true);
             validarCsrf();
-            guardarConfiguracion($conexion, $identidad['id_usuario']);
+            guardarConfiguracion($conexion, $identidad, idPerfilElegido($identidad, $_POST['id_usuario'] ?? 0));
             break;
 
         case 'listar':
             requerirAutenticacion($conexion, 'usuarios.ver', true);
             listarUsuarios($conexion);
+            break;
+
+        case 'perfil':
+            requerirAutenticacion($conexion, 'usuarios.ver', true);
+            perfilUsuario($conexion, (int) ($_GET['id'] ?? 0));
+            break;
+
+        case 'buscar_cedula':
+            $identidad = requerirAlgunPermiso($conexion, ['usuarios.editar', 'perfil.editar'], true);
+            // Sin permiso sobre usuarios, solo consulta para su propio perfil.
+            $administra = tienePermiso($identidad, 'usuarios.editar');
+            buscarCedulaUsuario($conexion, (string) ($_GET['ci'] ?? ''), $administra ? (int) ($_GET['id_usuario'] ?? 0) : $identidad['id_usuario'], $administra);
             break;
 
         case 'guardar':
@@ -90,6 +104,8 @@ try {
         ? 'El usuario, CI o correo ya está registrado.'
         : 'No se pudo completar la operación.';
     responderJson(['status' => 'error', 'mensaje' => $mensaje], 422);
+} catch (ErrorConsultorio $e) {
+    responderJson(['status' => 'error', 'mensaje' => $e->getMessage()], $e->estado);
 } catch (Throwable $e) {
     error_log($e->getMessage());
     responderJson(['status' => 'error', 'mensaje' => 'Ocurrió un error inesperado.'], 500);
@@ -260,57 +276,237 @@ function cambiarTema(mysqli $db, int $idUsuario): void
     responderJson(['status' => 'ok']);
 }
 
-function obtenerConfiguracion(mysqli $db, int $idUsuario): void
+/** Perfil sobre el que se trabaja: el propio o, para un superadministrador, el de cualquiera. */
+function idPerfilElegido(array $identidad, $elegido): int
 {
-    $stmt = $db->prepare(
-        'SELECT c.id_usuario, c.id_titulo, c.id_especialidad, c.id_universidad, c.numero_registro,
-                c.url_firma, c.url_firma_sello, c.url_sello, c.modo_oscuro,
-                t.titulo, t.abreviatura AS titulo_abreviatura, t.es_femenino,
-                u.nombre AS universidad, u.abreviatura AS universidad_abreviatura
-         FROM usuario_configuraciones c
-         LEFT JOIN titulos t ON t.id_titulo = c.id_titulo
-         LEFT JOIN universidades u ON u.id_universidad = c.id_universidad
-         WHERE c.id_usuario = ?'
-    );
-    $stmt->bind_param('i', $idUsuario);
-    $stmt->execute();
-    responderJson($stmt->get_result()->fetch_assoc() ?: []);
+    $id = (int) $elegido ?: $identidad['id_usuario'];
+    if ($id !== $identidad['id_usuario'] && !in_array('ADMIN', $identidad['roles'], true)) {
+        responderJson(['status' => 'error', 'mensaje' => 'Solo un superadministrador puede editar el perfil de otro usuario.'], 403);
+    }
+    return $id;
 }
 
-function guardarConfiguracion(mysqli $db, int $idUsuario): void
+/** Todos los datos del perfil, o null si el usuario no existe. */
+function datosPerfil(mysqli $db, int $id): ?array
 {
-    $idTitulo = ($_POST['id_titulo'] ?? '') !== '' ? (int) $_POST['id_titulo'] : null;
-    $idEspecialidad = ($_POST['id_especialidad'] ?? '') !== '' ? (int) $_POST['id_especialidad'] : null;
-    $idUniversidad = ($_POST['id_universidad'] ?? '') !== '' ? (int) $_POST['id_universidad'] : null;
+    $perfil = consultarFila(
+        $db,
+        'SELECT u.id_usuario, u.usuario, u.nombre, u.es_femenino, u.ci, u.telefono, u.correo, u.ultimo_login_en,
+                c.id_titulo, c.id_universidad, c.numero_registro, c.modo_oscuro,
+                c.url_firma, c.url_firma_sello, c.url_sello,
+                t.titulo, t.abreviatura AS titulo_abreviatura, un.nombre AS universidad
+         FROM usuarios u
+         LEFT JOIN usuario_configuraciones c ON c.id_usuario = u.id_usuario
+         LEFT JOIN titulos t ON t.id_titulo = c.id_titulo
+         LEFT JOIN universidades un ON un.id_universidad = c.id_universidad
+         WHERE u.id_usuario = ?',
+        [$id]
+    );
+    if ($perfil !== null) {
+        $perfil['especialidades'] = consultarFilas(
+            $db,
+            'SELECT e.id_especialidad, e.nombre FROM usuario_especialidades ue
+             INNER JOIN especialidades e ON e.id_especialidad = ue.id_especialidad
+             WHERE ue.id_usuario = ? ORDER BY e.nombre',
+            [$id]
+        );
+    }
+    return $perfil;
+}
+
+function perfilUsuario(mysqli $db, int $id): void
+{
+    $perfil = datosPerfil($db, $id);
+    if ($perfil === null) {
+        responderJson(['status' => 'error', 'mensaje' => 'Usuario no encontrado.'], 404);
+    }
+    responderJson(['status' => 'ok', 'perfil' => $perfil]);
+}
+
+function guardarConfiguracion(mysqli $db, array $identidad, int $id): void
+{
+    $anterior = datosPerfil($db, $id);
+    if ($anterior === null) {
+        responderJson(['status' => 'error', 'mensaje' => 'Usuario no encontrado.'], 404);
+    }
+    // El nombre de usuario lo asigna la administración.
+    if (!in_array('ADMIN', $identidad['roles'], true)) {
+        $_POST['usuario'] = $anterior['usuario'];
+    }
+    $datos = datosUsuarioRecibidos($db, $anterior);
+    $idTitulo = (int) ($_POST['id_titulo'] ?? 0) ?: null;
+    $idUniversidad = (int) ($_POST['id_universidad'] ?? 0) ?: null;
     $registro = textoNullable($_POST['numero_registro'] ?? null);
     $modoOscuro = !empty($_POST['modo_oscuro']) ? 1 : 0;
-    $stmt = $db->prepare(
-        'INSERT INTO usuario_configuraciones
-            (id_usuario, id_titulo, id_especialidad, id_universidad, numero_registro, modo_oscuro)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-            id_titulo = VALUES(id_titulo),
-            id_especialidad = VALUES(id_especialidad),
-            id_universidad = VALUES(id_universidad),
-            numero_registro = VALUES(numero_registro),
-            modo_oscuro = VALUES(modo_oscuro)'
+    $especialidades = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['especialidades'] ?? [])))));
+
+    if ($registro !== null && mb_strlen($registro) > 80) {
+        responderJson(['status' => 'error', 'mensaje' => 'El número de registro es demasiado largo.'], 400);
+    }
+    if ($idTitulo !== null) {
+        $titulo = consultarFila($db, 'SELECT es_femenino FROM titulos WHERE id_titulo = ?', [$idTitulo]);
+        if ($titulo === null || (int) $titulo['es_femenino'] !== $datos['es_femenino']) {
+            responderJson(['status' => 'error', 'mensaje' => 'El título no corresponde al sexo elegido.'], 400);
+        }
+    }
+
+    $db->begin_transaction();
+    try {
+        actualizarUsuario($db, $id, $datos);
+        $db->execute_query(
+            'INSERT INTO usuario_configuraciones (id_usuario, id_titulo, id_universidad, numero_registro, modo_oscuro)
+             VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+                id_titulo = VALUES(id_titulo),
+                id_universidad = VALUES(id_universidad),
+                numero_registro = VALUES(numero_registro),
+                modo_oscuro = VALUES(modo_oscuro)',
+            [$id, $idTitulo, $idUniversidad, $registro, $modoOscuro]
+        );
+        $db->execute_query('DELETE FROM usuario_especialidades WHERE id_usuario = ?', [$id]);
+        foreach ($especialidades as $idEspecialidad) {
+            $db->execute_query('INSERT INTO usuario_especialidades (id_usuario, id_especialidad) VALUES (?, ?)', [$id, $idEspecialidad]);
+        }
+        // Los datos de la tabla usuarios los audita su trigger.
+        $resumen = static fn(array $p): array => [
+            'titulo' => $p['titulo'], 'universidad' => $p['universidad'], 'numero_registro' => $p['numero_registro'],
+            'especialidades' => implode(', ', array_column($p['especialidades'], 'nombre')),
+        ];
+        [$antes, $despues] = cambiosAuditoria($resumen($anterior), $resumen(datosPerfil($db, $id)));
+        if ($despues !== []) registrarAuditoria($db, 'SEGURIDAD', 'usuario_configuraciones', 'MODIFICAR', $id, $antes, $despues);
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollback();
+        throw $e;
+    }
+    perfilUsuario($db, $id);
+}
+
+/**
+ * Persona de una CI según el padrón de cédulas y, si no figura, según los pacientes:
+ * ['nombre' => …, 'es_femenino' => 0, 1 o null], o null si no se encontró.
+ */
+function personaPorCi(mysqli $db, string $ci): ?array
+{
+    // "0000001" es un número provisorio de la clínica: sin los ceros sería la cédula de otra persona.
+    if (!preg_match('/^[1-9]/', $ci)) {
+        return null;
+    }
+    $cedula = normalizarCedula($ci);
+    $falla = null;
+    try {
+        $persona = personaDelPadron($cedula);
+    } catch (PadronNoDisponible $e) {
+        $persona = null;
+        $falla = $e;
+    }
+    if (($persona['nombre'] ?? null) !== null) {
+        return ['nombre' => $persona['nombre'], 'es_femenino' => $persona['sexo'] === null ? null : (int) ($persona['sexo'] === 'F')];
+    }
+    $paciente = consultarFila(
+        $db,
+        "SELECT nombre, es_femenino FROM pacientes
+         WHERE REPLACE(REPLACE(UPPER(documento), '.', ''), ' ', '') = ? ORDER BY activo DESC, id_paciente DESC LIMIT 1",
+        [$cedula]
     );
-    $stmt->bind_param('iiiisi', $idUsuario, $idTitulo, $idEspecialidad, $idUniversidad, $registro, $modoOscuro);
-    $stmt->execute();
-    responderJson(['status' => 'ok']);
+    if ($paciente !== null) {
+        return ['nombre' => $paciente['nombre'], 'es_femenino' => (int) $paciente['es_femenino']];
+    }
+    if ($falla !== null) throw $falla;
+    return null;
+}
+
+/** "5.461.004" se guarda como 5461004; los ceros a la izquierda se conservan. */
+function limpiarCi(string $ci): string
+{
+    $ci = trim($ci);
+    return preg_match('/^[\d.\s]+$/', $ci) ? preg_replace('/\D/', '', $ci) : $ci;
+}
+
+/** Datos de una CI para completar el formulario. Avisa si ya la tiene otro usuario. */
+function buscarCedulaUsuario(mysqli $db, string $ci, int $idUsuario, bool $decirUsuario): void
+{
+    $ci = limpiarCi($ci);
+    if (!preg_match('/\d/', $ci)) {
+        responderJson(['status' => 'error', 'mensaje' => 'Ingrese un número de cédula.'], 422);
+    }
+    $existente = consultarFila($db, 'SELECT usuario FROM usuarios WHERE id_usuario <> ? AND ci = ?', [$idUsuario, $ci]);
+    if ($existente !== null) {
+        responderJson(['status' => 'error', 'mensaje' => 'Esa CI ya pertenece a ' . ($decirUsuario ? "{$existente['usuario']}." : 'otro usuario.')], 422);
+    }
+    try {
+        $persona = personaPorCi($db, $ci);
+    } catch (PadronNoDisponible $e) {
+        responderJson(['status' => 'error', 'mensaje' => $e->getMessage() . ' Cargue el nombre a mano.'], 503);
+    }
+    responderJson(['status' => 'ok', 'encontrado' => $persona !== null] + ($persona ?? []));
+}
+
+/**
+ * Valida los datos personales recibidos. $actual es el usuario que se edita, o null en un alta.
+ * El nombre sale de la CI: solo se acepta uno escrito a mano si la CI no se encontró.
+ */
+function datosUsuarioRecibidos(mysqli $db, ?array $actual): array
+{
+    $error = static fn(string $mensaje) => responderJson(['status' => 'error', 'mensaje' => $mensaje], 400);
+    $usuario = strtoupper(trim((string) ($_POST['usuario'] ?? '')));
+    $ci = limpiarCi((string) ($_POST['ci'] ?? ''));
+    $nombre = mb_strtoupper(trim((string) ($_POST['nombre'] ?? '')), 'UTF-8');
+    $sexo = (string) ($_POST['es_femenino'] ?? '');
+    $correo = textoNullable($_POST['correo'] ?? null);
+    $telefono = trim((string) ($_POST['telefono'] ?? ''));
+
+    if (!preg_match('/\d/', $ci) || mb_strlen($ci) > 30) $error('Ingrese una CI válida.');
+    if (!preg_match('/^[A-Z0-9._-]{3,60}$/D', $usuario)) {
+        $error('El usuario debe tener entre 3 y 60 caracteres: letras, números, punto, guion o guion bajo.');
+    }
+    if (!in_array($sexo, ['0', '1'], true)) $error('Elija el sexo.');
+    if ($correo !== null && (mb_strlen($correo) > 150 || filter_var($correo, FILTER_VALIDATE_EMAIL) === false)) $error('El correo no es válido.');
+
+    // Se ingresa con cualquiera de los tres: ninguno puede coincidir con uno de otra persona.
+    $propios = [$usuario, $ci, $correo ?? $usuario];
+    $repetido = consultarFila(
+        $db,
+        'SELECT 1 FROM usuarios WHERE id_usuario <> ? AND (usuario IN (?, ?, ?) OR ci IN (?, ?, ?) OR correo IN (?, ?, ?)) LIMIT 1',
+        [$actual['id_usuario'] ?? 0, ...$propios, ...$propios, ...$propios]
+    );
+    if ($repetido !== null) $error('El usuario, CI o correo ya está registrado.');
+
+    if ($actual === null || $ci !== $actual['ci'] || $nombre !== $actual['nombre']) {
+        try {
+            $nombre = personaPorCi($db, $ci)['nombre'] ?? $nombre;
+        } catch (PadronNoDisponible $e) {
+            // Sin padrón vale el nombre escrito a mano.
+        }
+    }
+    if ($nombre === '' || mb_strlen($nombre) > 250) $error('Ingrese el nombre.');
+
+    // Un celular anterior con otro formato no impide cambiar el resto.
+    if ($telefono === '') $telefono = null;
+    elseif ($telefono !== ($actual['telefono'] ?? null)) $telefono = exigirCelular($db, $telefono);
+
+    return ['usuario' => $usuario, 'nombre' => $nombre, 'es_femenino' => (int) $sexo, 'ci' => $ci, 'telefono' => $telefono, 'correo' => $correo];
+}
+
+function actualizarUsuario(mysqli $db, int $id, array $d): void
+{
+    $db->execute_query(
+        'UPDATE usuarios SET usuario = ?, nombre = ?, es_femenino = ?, ci = ?, telefono = ?, correo = ? WHERE id_usuario = ?',
+        [$d['usuario'], $d['nombre'], $d['es_femenino'], $d['ci'], $d['telefono'], $d['correo'], $id]
+    );
 }
 
 function listarUsuarios(mysqli $db): void
 {
     $rs = $db->query(
-        "SELECT u.id_usuario, u.usuario, u.nombre, u.ci, u.correo,
+        "SELECT u.id_usuario, u.usuario, u.nombre, u.es_femenino, u.ci, u.telefono, u.correo,
                 u.clave_predeterminada, u.activo, u.ultimo_login_en,
                 COALESCE(GROUP_CONCAT(DISTINCT r.id_rol ORDER BY r.nombre), '') AS rol_ids,
                 COALESCE(GROUP_CONCAT(DISTINCT r.nombre ORDER BY r.nombre SEPARATOR ', '), '') AS roles
          FROM usuarios u
          LEFT JOIN usuario_rol ur ON ur.id_usuario = u.id_usuario
          LEFT JOIN roles r ON r.id_rol = ur.id_rol
-         GROUP BY u.id_usuario, u.usuario, u.nombre, u.ci, u.correo,
+         GROUP BY u.id_usuario, u.usuario, u.nombre, u.es_femenino, u.ci, u.telefono, u.correo,
                   u.clave_predeterminada, u.activo, u.ultimo_login_en
          ORDER BY u.nombre"
     );
@@ -325,22 +521,14 @@ function listarUsuarios(mysqli $db): void
 function guardarUsuario(mysqli $db, array $identidad): void
 {
     $id = (int) ($_POST['id_usuario'] ?? 0);
-    $usuario = strtolower(trim($_POST['usuario'] ?? ''));
-    $nombre = mb_strtoupper(trim($_POST['nombre'] ?? ''), 'UTF-8');
-    $ci = trim($_POST['ci'] ?? '');
-    $correo = textoNullable($_POST['correo'] ?? null);
     $clave = (string) ($_POST['clave'] ?? '');
     $roles = array_values(array_unique(array_filter(array_map('intval', $_POST['roles'] ?? []))));
-
-    if (!preg_match('/^[a-z0-9._-]{3,60}$/', $usuario)) {
-        responderJson(['status' => 'error', 'mensaje' => 'El usuario debe tener entre 3 y 60 caracteres: letras, números, punto, guion o guion bajo.'], 400);
+    $actual = $id > 0 ? datosPerfil($db, $id) : null;
+    if ($id > 0 && $actual === null) {
+        responderJson(['status' => 'error', 'mensaje' => 'Usuario no encontrado.'], 404);
     }
-    if ($nombre === '' || $ci === '') {
-        responderJson(['status' => 'error', 'mensaje' => 'Nombre y CI son obligatorios.'], 400);
-    }
-    if ($correo !== null && filter_var($correo, FILTER_VALIDATE_EMAIL) === false) {
-        responderJson(['status' => 'error', 'mensaje' => 'El correo no es válido.'], 400);
-    }
+    $datos = datosUsuarioRecibidos($db, $actual);
+    $aviso = null;
     if ($id === 0) {
         validarFortalezaClave($clave);
     }
@@ -351,24 +539,22 @@ function guardarUsuario(mysqli $db, array $identidad): void
     $db->begin_transaction();
     try {
         if ($id > 0) {
-            $stmt = $db->prepare(
-                'UPDATE usuarios SET usuario = ?, nombre = ?, ci = ?, correo = ? WHERE id_usuario = ?'
+            actualizarUsuario($db, $id, $datos);
+            // El título depende del sexo: si dejó de corresponder, hay que elegirlo de nuevo.
+            $db->execute_query(
+                'UPDATE usuario_configuraciones c INNER JOIN titulos t ON t.id_titulo = c.id_titulo
+                 SET c.id_titulo = NULL WHERE c.id_usuario = ? AND t.es_femenino <> ?',
+                [$id, $datos['es_femenino']]
             );
-            $stmt->bind_param('ssssi', $usuario, $nombre, $ci, $correo, $id);
-            $stmt->execute();
+            if ($db->affected_rows > 0) $aviso = 'Usuario guardado. Cambió el sexo: elija de nuevo el título en su perfil.';
         } else {
-            $hash = password_hash($clave, PASSWORD_DEFAULT);
-            $stmt = $db->prepare(
-                'INSERT INTO usuarios
-                    (usuario, nombre, ci, correo, clave_hash, clave_predeterminada)
-                 VALUES (?, ?, ?, ?, ?, 1)'
+            $db->execute_query(
+                'INSERT INTO usuarios (usuario, nombre, es_femenino, ci, telefono, correo, clave_hash, clave_predeterminada)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
+                [...array_values($datos), password_hash($clave, PASSWORD_DEFAULT)]
             );
-            $stmt->bind_param('sssss', $usuario, $nombre, $ci, $correo, $hash);
-            $stmt->execute();
             $id = $db->insert_id;
-            $stmt = $db->prepare('INSERT INTO usuario_configuraciones (id_usuario) VALUES (?)');
-            $stmt->bind_param('i', $id);
-            $stmt->execute();
+            $db->execute_query('INSERT INTO usuario_configuraciones (id_usuario) VALUES (?)', [$id]);
         }
 
         $stmt = $db->prepare('DELETE FROM usuario_rol WHERE id_usuario = ?');
@@ -385,7 +571,7 @@ function guardarUsuario(mysqli $db, array $identidad): void
         }
 
         $db->commit();
-        responderJson(['status' => 'ok', 'id_usuario' => $id]);
+        responderJson(['status' => 'ok', 'id_usuario' => $id, 'mensaje' => $aviso]);
     } catch (Throwable $e) {
         $db->rollback();
         throw $e;

@@ -46,9 +46,18 @@ el JSON de `resultados_estudio` y se reutilizan en impresiones posteriores.
 ## Acceso inicial
 
 La migración `V6` crea el usuario `admin` con una contraseña temporal.
-`clave_predeterminada = 1` impide acceder al sistema hasta que el administrador
-la reemplace desde `cambiar_clave.php`.
+`clave_predeterminada = 1` impide acceder al sistema hasta que el usuario elija
+en `cambiar_clave.php` una contraseña nueva o seguir usando la asignada.
+Desde `V71` los nombres de usuario se guardan en mayúsculas (`ADMIN`) y
+`usuarios.telefono` lleva el celular como `+595981123456`. `V72` agrega el sexo
+(`usuarios.es_femenino`), que limita los títulos que se pueden elegir, y
+`usuario_especialidades`, porque un usuario puede tener varias especialidades.
 
+El nombre de un usuario sale de su CI, buscada en el padrón y en los pacientes: solo se
+escribe a mano si no se encuentra. Una CI que empieza con 0 es provisoria y no se busca.
+Cada uno edita su perfil en `perfil.php`; un ADMIN, el de cualquiera con `perfil.php?id=N`.
+
+La firma y los sellos se aceptan solo en PNG o WEBP, por el fondo transparente.
 Las firmas, sellos y fotos no se reciben como URLs escritas manualmente. El
 endpoint de carga valida JPG, PNG o WEBP (máximo 5 MB), guarda el archivo bajo
 `uploads/` con un nombre aleatorio y persiste su ruta relativa en la base.

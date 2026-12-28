@@ -894,6 +894,6 @@
 
     window.Consultorio = {
         hoy, permisos, sexo, foto, escapar, esMovil, pedir, uuid, fecha, fechaLarga, estado, catalogos, opcionesProfesionales, crearVentana, campo, botonCancelar,
-        listaDatos, enlaceWhatsapp, mensajeAgendamiento, mayusculas, listaConBuscador, pedirTexto, confirmar, menu, imprimir, refrescar, abrirPaciente, verPaciente, abrirAgendamiento, abrirEntrada
+        listaDatos, campoTelefono, cargarPaises, ponerTelefono, leerTelefono, revisarTelefono, enlaceWhatsapp, mensajeAgendamiento, mayusculas, listaConBuscador, pedirTexto, confirmar, menu, imprimir, refrescar, abrirPaciente, verPaciente, abrirAgendamiento, abrirEntrada
     };
 })();

@@ -294,8 +294,7 @@ document.getElementById('btnNuevo')?.addEventListener('click', () => agendar(fec
         // Quien ve solo su agenda no necesita elegir de quién es.
         if (datos.solo_propios) [filtroProfesional, filtroEspecialidad].forEach(campo => { campo.closest('.campo').hidden = true; });
         else filtroProfesional.options[0].after(new Option('Sin asignar', 'ninguno'));
-        const especialidades = new Map(datos.profesionales.filter(p => p.id_especialidad).map(p => [p.id_especialidad, p.especialidad]));
-        filtroEspecialidad.innerHTML = '<option value="">Todas</option>' + [...especialidades].map(([id, nombre]) => `<option value="${Number(id)}">${escapar(nombre)}</option>`).join('');
+        filtroEspecialidad.innerHTML = '<option value="">Todas</option>' + datos.especialidades.map(e => `<option value="${Number(e.id_especialidad)}">${escapar(e.nombre)}</option>`).join('');
         filtroEstado.innerHTML = '<option value="">Sin las canceladas</option><option value="TODOS">Todos</option>' + datos.estados.map(e => `<option value="${escapar(e.codigo)}">${escapar(e.nombre)}</option>`).join('');
         leyenda.innerHTML = datos.estados.filter(e => Number(e.activo)).map(e => Consultorio.estado(e.nombre, e.color)).join('');
         const p = new URLSearchParams(location.search);

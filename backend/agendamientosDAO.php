@@ -40,6 +40,13 @@ responderAccion(static function () use ($conexion): array {
                 'duracion' => DURACION_AGENDAMIENTO,
                 'solo_propios' => $soloPropios,
                 'profesionales' => $profesionales,
+                'especialidades' => $profesionales === [] ? [] : consultarFilas(
+                    $conexion,
+                    'SELECT DISTINCT e.id_especialidad, e.nombre FROM usuario_especialidades ue
+                     INNER JOIN especialidades e ON e.id_especialidad = ue.id_especialidad
+                     WHERE ue.id_usuario IN (' . implode(',', array_map('intval', array_column($profesionales, 'id_profesional'))) . ')
+                     ORDER BY e.nombre'
+                ),
                 'estados' => array_values(estadosAgendamiento($conexion)),
             ];
 
@@ -101,7 +108,7 @@ function listarAgendamientos(mysqli $db, ?int $soloProfesional): array
         $parametros[] = $idProfesional;
     }
     if ((int) ($_GET['especialidad'] ?? 0) > 0) {
-        $condiciones[] = 'uc.id_especialidad = ?';
+        $condiciones[] = 'EXISTS (SELECT 1 FROM usuario_especialidades ue WHERE ue.id_usuario = a.id_profesional AND ue.id_especialidad = ?)';
         $parametros[] = (int) $_GET['especialidad'];
     }
     if (($_GET['estado'] ?? '') !== '') {

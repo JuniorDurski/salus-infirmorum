@@ -23,7 +23,7 @@ include 'consultorio_scripts.php';
 </div>
 
 <?php if ($datosProfesional === null): ?>
-<p class="notice">Su usuario no figura como profesional. Para atender pacientes, cargue su título, especialidad y número de registro en <a href="perfil.php">Mi perfil</a>.</p>
+<p class="notice">Su usuario no figura como profesional. Para atender pacientes, cargue su título, especialidades y número de registro en <a href="perfil.php">Mi perfil</a>.</p>
 <?php elseif (($datosProfesional['registro'] ?? '') === ''): ?>
 <p class="notice">Falta su número de registro profesional: sin él no se pueden emitir certificados ni recetas. Cárguelo en <a href="perfil.php">Mi perfil</a>.</p>
 <?php endif; ?>

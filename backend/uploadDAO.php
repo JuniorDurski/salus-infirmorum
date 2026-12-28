@@ -45,7 +45,14 @@ if ($esFirma) {
         'firma_sello' => 'url_firma_sello',
         'sello' => 'url_sello',
     ];
-    $id = (int) $identidad['id_usuario'];
+    // Un superadministrador también carga las de otro usuario.
+    $id = (int) ($_POST['id_usuario'] ?? 0) ?: (int) $identidad['id_usuario'];
+    if ($id !== (int) $identidad['id_usuario'] && !in_array('ADMIN', $identidad['roles'], true)) {
+        responderJson(['status' => 'error', 'mensaje' => 'Solo un superadministrador puede cambiar las imágenes de otro usuario.'], 403);
+    }
+    if (consultarFila($conexion, 'SELECT 1 FROM usuarios WHERE id_usuario = ?', [$id]) === null) {
+        responderJson(['status' => 'error', 'mensaje' => 'Usuario no encontrado.'], 404);
+    }
     $carpetaRelativa = 'uploads/usuarios/' . $id;
     $columna = $columnas[$tipo];
     $tabla = 'usuario_configuraciones';

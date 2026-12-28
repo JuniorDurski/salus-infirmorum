@@ -139,6 +139,15 @@ function uuidRecibido(string $campo): string
 
 /* ---------- Profesionales ---------- */
 
+/** Subconsulta con las especialidades de un usuario, separadas por comas. */
+function sqlEspecialidades(string $campoUsuario): string
+{
+    return "(SELECT GROUP_CONCAT(esp.nombre ORDER BY esp.nombre SEPARATOR ', ')
+              FROM usuario_especialidades ues
+              INNER JOIN especialidades esp ON esp.id_especialidad = ues.id_especialidad
+              WHERE ues.id_usuario = {$campoUsuario})";
+}
+
 /**
  * Es profesional todo usuario activo con un rol que incluya "consultorio.atender". Los
  * administradores tienen todos los permisos: solo cuentan si cargaron su número de registro.
@@ -147,7 +156,7 @@ function sqlProfesionales(string $condicion = ''): string
 {
     return "SELECT DISTINCT u.id_usuario AS id_profesional, u.nombre,
                    t.titulo, t.abreviatura AS titulo_abreviatura,
-                   e.id_especialidad, e.nombre AS especialidad,
+                   " . sqlEspecialidades('u.id_usuario') . " AS especialidad,
                    NULLIF(TRIM(c.numero_registro), '') AS registro
             FROM usuarios u
             INNER JOIN usuario_rol ur ON ur.id_usuario = u.id_usuario
@@ -157,7 +166,6 @@ function sqlProfesionales(string $condicion = ''): string
                    AND p.codigo = 'consultorio.atender'
             LEFT JOIN usuario_configuraciones c ON c.id_usuario = u.id_usuario
             LEFT JOIN titulos t ON t.id_titulo = c.id_titulo
-            LEFT JOIN especialidades e ON e.id_especialidad = c.id_especialidad
             WHERE u.activo = 1
               AND (r.codigo <> 'ADMIN' OR TRIM(COALESCE(c.numero_registro, '')) <> '') {$condicion}
             ORDER BY u.nombre";

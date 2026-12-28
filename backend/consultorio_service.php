@@ -25,15 +25,14 @@ function sqlConsultas(): string
 {
     return "SELECT c.id_consulta, c.id_agendamiento, c.id_paciente, c.id_profesional, c.iniciada_en, c.finalizada_en,
                    a.llegada_en, a.fecha AS fecha_agendada, TIME_FORMAT(a.hora, '%H:%i') AS hora_agendada, a.entrada_directa,
-                   u.nombre AS profesional, t.abreviatura AS titulo_abreviatura, e.nombre AS especialidad,
+                   u.nombre AS profesional, t.abreviatura AS titulo_abreviatura, " . sqlEspecialidades('c.id_profesional') . " AS especialidad,
                    p.nombre AS paciente
             FROM consultas c
             INNER JOIN agendamientos a ON a.id_agendamiento = c.id_agendamiento
             INNER JOIN pacientes p ON p.id_paciente = c.id_paciente
             INNER JOIN usuarios u ON u.id_usuario = c.id_profesional
             LEFT JOIN usuario_configuraciones uc ON uc.id_usuario = c.id_profesional
-            LEFT JOIN titulos t ON t.id_titulo = uc.id_titulo
-            LEFT JOIN especialidades e ON e.id_especialidad = uc.id_especialidad";
+            LEFT JOIN titulos t ON t.id_titulo = uc.id_titulo";
 }
 
 /** Consulta que la persona puede ver. */

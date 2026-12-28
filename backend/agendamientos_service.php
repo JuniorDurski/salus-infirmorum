@@ -75,7 +75,7 @@ function sqlAgendamientos(): string
                    es.codigo AS estado_codigo, es.nombre AS estado, es.color AS estado_color,
                    es.es_sistema AS estado_sistema,
                    p.nombre AS paciente, p.documento, p.telefono, p.fecha_nacimiento, p.es_femenino,
-                   COALESCE(u.nombre, 'Sin asignar') AS profesional, esp.nombre AS especialidad,
+                   COALESCE(u.nombre, 'Sin asignar') AS profesional, " . sqlEspecialidades('a.id_profesional') . " AS especialidad,
                    DATE_FORMAT(a.creado_en, '%d/%m/%Y %H:%i') AS creado_en, cr.nombre AS creado_por,
                    DATE_FORMAT(a.actualizado_en, '%d/%m/%Y %H:%i') AS actualizado_en, ac.nombre AS actualizado_por,
                    (SELECT n.id_agendamiento FROM agendamientos n
@@ -84,8 +84,6 @@ function sqlAgendamientos(): string
             INNER JOIN agendamiento_estados es ON es.id_estado = a.id_estado
             INNER JOIN pacientes p ON p.id_paciente = a.id_paciente
             LEFT JOIN usuarios u ON u.id_usuario = a.id_profesional
-            LEFT JOIN usuario_configuraciones uc ON uc.id_usuario = a.id_profesional
-            LEFT JOIN especialidades esp ON esp.id_especialidad = uc.id_especialidad
             LEFT JOIN usuarios cr ON cr.id_usuario = a.creado_por
             LEFT JOIN usuarios ac ON ac.id_usuario = a.actualizado_por";
 }
