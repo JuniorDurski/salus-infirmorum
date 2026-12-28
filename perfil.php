@@ -14,6 +14,8 @@ include 'consultorio_scripts.php';
 ?>
 <script src="assets/js/identidad.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/identidad.js') ?>"></script>
 <style>
+/* El campo de archivo no ensancha el panel de firma y sello. */
+#perfil .panel-seguridad:last-child .campo { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 821px) { #perfil { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); } }
 </style>
 <div class="page-header">
