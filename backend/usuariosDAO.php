@@ -45,18 +45,18 @@ try {
 
         case 'configuracion':
             $identidad = requerirAutenticacion($conexion, 'perfil.editar', true);
-            perfilUsuario($conexion, idPerfilElegido($identidad, $_GET['id'] ?? 0));
+            perfilUsuario($conexion, idPerfilElegido($conexion, $identidad, $_GET['id'] ?? 0));
             break;
 
         case 'guardar_configuracion':
             $identidad = requerirAutenticacion($conexion, 'perfil.editar', true);
             validarCsrf();
-            guardarConfiguracion($conexion, $identidad, idPerfilElegido($identidad, $_POST['id_usuario'] ?? 0));
+            guardarConfiguracion($conexion, $identidad, idPerfilElegido($conexion, $identidad, $_POST['id_usuario'] ?? 0));
             break;
 
         case 'listar':
-            requerirAutenticacion($conexion, 'usuarios.ver', true);
-            listarUsuarios($conexion);
+            $identidad = requerirAutenticacion($conexion, 'usuarios.ver', true);
+            listarUsuarios($conexion, $identidad);
             break;
 
         case 'perfil':
@@ -486,7 +486,7 @@ function actualizarUsuario(mysqli $db, int $id, array $d): void
     );
 }
 
-function listarUsuarios(mysqli $db): void
+function listarUsuarios(mysqli $db, array $identidad): void
 {
     $rs = $db->query(
         "SELECT u.id_usuario, u.usuario, u.nombre, u.es_femenino, u.ci, u.telefono, u.correo,
@@ -501,8 +501,10 @@ function listarUsuarios(mysqli $db): void
          ORDER BY u.nombre"
     );
     $datos = $rs->fetch_all(MYSQLI_ASSOC);
+    $fuera = rolesFueraDeAlcance($db, $identidad);
     foreach ($datos as &$fila) {
         $fila['rol_ids'] = $fila['rol_ids'] === '' ? [] : array_map('intval', explode(',', $fila['rol_ids']));
+        $fila['gestionable'] = (int) $fila['id_usuario'] === $identidad['id_usuario'] || array_intersect($fila['rol_ids'], $fuera) === [];
     }
     unset($fila);
     responderJson($datos);
@@ -517,12 +519,16 @@ function guardarUsuario(mysqli $db, array $identidad): void
     if ($id > 0 && $actual === null) {
         responderJson(['status' => 'error', 'mensaje' => 'Usuario no encontrado.'], 404);
     }
+    if ($id > 0) exigirUsuarioGestionable($db, $identidad, $id);
+    if (array_intersect($roles, rolesFueraDeAlcance($db, $identidad)) !== []) {
+        responderJson(['status' => 'error', 'mensaje' => 'No puede asignar un rol con más permisos que los suyos.'], 403);
+    }
     $datos = datosUsuarioRecibidos($db, $actual);
     $aviso = null;
     if ($id === 0) {
         validarFortalezaClave($clave);
     }
-    if ($id === $identidad['id_usuario'] && !rolAdminSeleccionado($db, $roles) && in_array('ADMIN', $identidad['roles'], true)) {
+    if ($id === $identidad['id_usuario'] && !rolAdminSeleccionado($db, $roles) && esSuperadmin($identidad)) {
         responderJson(['status' => 'error', 'mensaje' => 'No puede quitarse a sí mismo el rol ADMIN.'], 400);
     }
 
@@ -589,6 +595,7 @@ function restablecerClave(mysqli $db, array $identidad): void
     if ($id <= 0 || $id === $identidad['id_usuario']) {
         responderJson(['status' => 'error', 'mensaje' => 'Use Mi perfil para cambiar su propia contraseña.'], 400);
     }
+    exigirUsuarioGestionable($db, $identidad, $id);
     validarFortalezaClave($clave);
     $hash = password_hash($clave, PASSWORD_DEFAULT);
     $stmt = $db->prepare(
@@ -610,6 +617,7 @@ function cambiarEstadoUsuario(mysqli $db, array $identidad, bool $activar): void
     if ($id === $identidad['id_usuario']) {
         responderJson(['status' => 'error', 'mensaje' => 'No puede desactivar su propio usuario.'], 400);
     }
+    exigirUsuarioGestionable($db, $identidad, $id);
 
     if ($activar) {
         $stmt = $db->prepare(

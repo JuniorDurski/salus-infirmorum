@@ -84,6 +84,14 @@ desde `permisos.php` y funciona como un bloqueo global: si un permiso `menu.*`
 está inactivo, el nodo se oculta para todos los roles. La migración `V8` deja
 como universales solamente Inicio y Mi perfil; el resto exige asignación por rol.
 
+El acceso se decide siempre con `tienePermiso()`, nunca por el código del rol. `ADMIN` (Super
+Administrador) tiene todos los permisos. `ADMINISTRADOR` (`V74`) tiene los mismos, salvo los módulos
+Permisos y Menús: una migración que agregue permisos debe asignarlos a los dos roles.
+
+Nadie administra más de lo que tiene. Quien edita usuarios o roles no puede otorgar permisos que le
+faltan, asignar ni editar un rol que los incluya, ni modificar, desactivar o restablecer la clave de
+un usuario con ese rol (`rolesFueraDeAlcance()` y `exigirUsuarioGestionable()` en `backend/seguridad.php`).
+
 ## Catálogos geográficos y académicos
 
 La migración `V9` carga los 249 códigos ISO 3166-1 asignados, sus nombres en
@@ -303,7 +311,7 @@ texto cuando falta el izquierdo o el derecho. La fecha del estudio se guarda com
 | `certificado_plantillas` | Plantillas editables. Cada documento guarda su propia copia |
 
 - El profesional responsable sale siempre de la sesión. Es profesional quien tiene un rol con
-  `consultorio.atender`; un ADMIN solo cuenta si cargó su número de registro.
+  `consultorio.atender`; uno que administra usuarios solo cuenta si cargó su número de registro.
 - Un profesional ve en el historial sus propias consultas; con `consultorio.ver_todos`, todas.
 - Los documentos no se borran: se anulan con un motivo o se rectifican con otra versión.
 - Altas, cambios, impresiones y accesos al historial quedan en la auditoría (`backend/auditoria_service.php`).

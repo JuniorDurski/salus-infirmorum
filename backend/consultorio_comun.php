@@ -149,8 +149,8 @@ function sqlEspecialidades(string $campoUsuario): string
 }
 
 /**
- * Es profesional todo usuario activo con un rol que incluya "consultorio.atender". Los
- * administradores tienen todos los permisos: solo cuentan si cargaron su número de registro.
+ * Es profesional todo usuario activo con un rol que incluya "consultorio.atender". Los roles que
+ * administran usuarios lo incluyen sin ser profesionales: solo cuentan si cargaron su registro.
  */
 function sqlProfesionales(string $condicion = ''): string
 {
@@ -167,7 +167,11 @@ function sqlProfesionales(string $condicion = ''): string
             LEFT JOIN usuario_configuraciones c ON c.id_usuario = u.id_usuario
             LEFT JOIN titulos t ON t.id_titulo = c.id_titulo
             WHERE u.activo = 1
-              AND (r.codigo <> 'ADMIN' OR TRIM(COALESCE(c.numero_registro, '')) <> '') {$condicion}
+              AND (NOT EXISTS (
+                        SELECT 1 FROM rol_permisos ra
+                        INNER JOIN permisos pa ON pa.id_permiso = ra.id_permiso
+                        WHERE ra.id_rol = r.id_rol AND pa.codigo = 'usuarios.editar'
+                   ) OR TRIM(COALESCE(c.numero_registro, '')) <> '') {$condicion}
             ORDER BY u.nombre";
 }
 

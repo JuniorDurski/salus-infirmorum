@@ -85,9 +85,15 @@ function identidadActual(mysqli $db): ?array
     return $identidad;
 }
 
+/** El rol ADMIN (Super Administrador) tiene siempre todos los permisos. */
+function esSuperadmin(array $identidad): bool
+{
+    return in_array('ADMIN', $identidad['roles'], true);
+}
+
 function tienePermiso(array $identidad, string $permiso): bool
 {
-    return in_array('ADMIN', $identidad['roles'], true)
+    return esSuperadmin($identidad)
         || in_array($permiso, $identidad['permisos'], true);
 }
 
@@ -134,13 +140,65 @@ function requerirAutenticacion(
     return $identidad;
 }
 
+/*
+ * Nadie administra más de lo que tiene: sin esto, quien edita usuarios o roles podría darse a sí
+ * mismo los permisos que le faltan, o entrar con la cuenta de quien los tiene.
+ */
+
+/** Ids de los permisos que la persona tiene asignados, aunque estén inactivos globalmente. */
+function permisosAsignables(mysqli $db, array $identidad): array
+{
+    $sql = esSuperadmin($identidad)
+        ? 'SELECT id_permiso FROM permisos'
+        : 'SELECT DISTINCT rp.id_permiso FROM usuario_rol ur
+           INNER JOIN roles r ON r.id_rol = ur.id_rol AND r.activo = 1
+           INNER JOIN rol_permisos rp ON rp.id_rol = r.id_rol
+           WHERE ur.id_usuario = ' . (int) $identidad['id_usuario'];
+    return array_map('intval', array_column($db->query($sql)->fetch_all(MYSQLI_ASSOC), 'id_permiso'));
+}
+
+/** Ids de los roles que dan algún permiso que la persona no tiene: no puede editarlos ni asignarlos. */
+function rolesFueraDeAlcance(mysqli $db, array $identidad): array
+{
+    if (esSuperadmin($identidad)) {
+        return [];
+    }
+    $propios = implode(',', permisosAsignables($db, $identidad)) ?: '0';
+    $filas = $db->query(
+        "SELECT r.id_rol FROM roles r
+         WHERE r.codigo = 'ADMIN' OR EXISTS (
+            SELECT 1 FROM rol_permisos rp WHERE rp.id_rol = r.id_rol AND rp.id_permiso NOT IN ({$propios})
+         )"
+    )->fetch_all(MYSQLI_ASSOC);
+    return array_map('intval', array_column($filas, 'id_rol'));
+}
+
+/** Indica si la persona puede modificar esa cuenta: la propia o una sin roles fuera de su alcance. */
+function puedeGestionarUsuario(mysqli $db, array $identidad, int $idUsuario): bool
+{
+    $fuera = rolesFueraDeAlcance($db, $identidad);
+    if ($fuera === [] || $idUsuario === (int) $identidad['id_usuario']) {
+        return true;
+    }
+    $lista = implode(',', $fuera);
+    return $db->query("SELECT 1 FROM usuario_rol WHERE id_usuario = {$idUsuario} AND id_rol IN ({$lista}) LIMIT 1")->num_rows === 0;
+}
+
+function exigirUsuarioGestionable(mysqli $db, array $identidad, int $idUsuario): void
+{
+    if (!puedeGestionarUsuario($db, $identidad, $idUsuario)) {
+        responderJson(['status' => 'error', 'mensaje' => 'No puede modificar a un usuario con más permisos que los suyos.'], 403);
+    }
+}
+
 /** Perfil sobre el que se trabaja: el propio o, con "usuarios.perfil.editar", el de otra persona. */
-function idPerfilElegido(array $identidad, $elegido): int
+function idPerfilElegido(mysqli $db, array $identidad, $elegido): int
 {
     $id = (int) $elegido ?: (int) $identidad['id_usuario'];
     if ($id !== (int) $identidad['id_usuario'] && !tienePermiso($identidad, 'usuarios.perfil.editar')) {
         responderJson(['status' => 'error', 'mensaje' => 'No tiene permiso para editar el perfil de otro usuario.'], 403);
     }
+    exigirUsuarioGestionable($db, $identidad, $id);
     return $id;
 }
 

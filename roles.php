@@ -71,7 +71,7 @@ async function cargarRoles() {
 
 function renderSelectorPermisos() {
     const seleccionados = new Set([...document.querySelectorAll('#listaPermisos input:checked')].map(c => Number(c.value)));
-    listaPermisos.innerHTML = permisos.map(p => {
+    listaPermisos.innerHTML = permisos.filter(p => p.asignable).map(p => {
         const esMenu = p.codigo.startsWith('menu.');
         return `<label data-search="${Salus.escape(`${p.codigo} ${p.nombre}`.toLowerCase())}">
             <input type="checkbox" name="permisos[]" value="${p.id_permiso}" ${seleccionados.has(Number(p.id_permiso)) ? 'checked' : ''}>
@@ -93,7 +93,7 @@ function renderTablaRoles() {
             <td><span class="code">${Salus.escape(r.codigo)}</span></td><td><strong>${Salus.escape(r.nombre)}</strong><br><small>${Salus.escape(r.descripcion || '')}</small></td>
             <td><div class="table-actions"><button class="btn-small btn-secondary" type="button" onclick="verPermisosRol(${r.id_rol},'funcional')">Ver permisos (${funcionales})</button><button class="btn-small btn-secondary" type="button" onclick="verPermisosRol(${r.id_rol},'menu')">Permisos de menú (${menus})</button></div></td>
             <td>${Number(r.activo) ? '<span class="badge badge-success">Activo</span>' : '<span class="badge badge-danger">Inactivo</span>'}</td>
-            <td><div class="table-actions">${puedeEditarRoles ? `<button class="btn-small" onclick="editarRol(${r.id_rol})">Editar</button><button class="btn-small ${Number(r.activo) ? 'btn-danger' : 'btn-secondary'}" onclick="estadoRol(${r.id_rol},${Number(r.activo) ? 0 : 1})">${Number(r.activo) ? 'Desactivar' : 'Activar'}</button>` : ''}</div></td>
+            <td><div class="table-actions">${puedeEditarRoles && r.gestionable ? `<button class="btn-small" onclick="editarRol(${r.id_rol})">Editar</button><button class="btn-small ${Number(r.activo) ? 'btn-danger' : 'btn-secondary'}" onclick="estadoRol(${r.id_rol},${Number(r.activo) ? 0 : 1})">${Number(r.activo) ? 'Desactivar' : 'Activar'}</button>` : ''}</div></td>
         </tr>`;
     }).join('') : '<tr><td colspan="5" class="empty-state">No se encontraron roles.</td></tr>';
 }

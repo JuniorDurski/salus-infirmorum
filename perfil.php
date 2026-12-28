@@ -4,7 +4,7 @@ $usuarioAutenticado = requerirAutenticacion($conexion, 'perfil.editar');
 $cambiaUsuario = tienePermiso($usuarioAutenticado, 'usuarios.editar');
 $idPerfil = (int) ($_GET['id'] ?? 0) ?: (int) $usuarioAutenticado['id_usuario'];
 $esPropio = $idPerfil === (int) $usuarioAutenticado['id_usuario'];
-if (!$esPropio && !tienePermiso($usuarioAutenticado, 'usuarios.perfil.editar')) {
+if (!$esPropio && (!tienePermiso($usuarioAutenticado, 'usuarios.perfil.editar') || !puedeGestionarUsuario($conexion, $usuarioAutenticado, $idPerfil))) {
     http_response_code(403);
     exit('Acceso denegado');
 }

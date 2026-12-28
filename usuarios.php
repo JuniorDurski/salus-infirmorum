@@ -105,7 +105,7 @@ async function cargarUsuarios() {
         ]);
         if (!telefono.previousElementSibling.options.length) Consultorio.ponerTelefono(telefono, '');
         usuariosDatos = usuarios.map(u => ({ ...u, estado: Number(u.activo) ? 'Activo' : 'Inactivo' }));
-        rolesDatos = roles.filter(r => Number(r.activo) === 1);
+        rolesDatos = roles.filter(r => Number(r.activo) === 1 && r.gestionable);
         listaRoles.innerHTML = rolesDatos.map(r => `<label><input type="checkbox" name="roles[]" value="${r.id_rol}"> ${esc(r.nombre)}</label>`).join('');
         renderUsuarios();
     } catch (error) { Salus.toast(error.message, 'error'); }
@@ -120,7 +120,7 @@ function renderUsuarios() {
         <td class="sin-corte">${u.telefono ? Consultorio.enlaceWhatsapp(u.telefono).html ?? esc(u.telefono) : '—'}</td><td>${esc(u.correo || '—')}</td>
         <td>${celdaRoles(u)}</td>
         <td>${Number(u.activo) ? '<span class="badge badge-success">Activo</span>' : '<span class="badge badge-danger">Inactivo</span>'}${Number(u.clave_predeterminada) ? '<br><small>Clave temporal</small>' : ''}</td>
-        <td><div class="table-actions acciones-juntas"><button class="btn-small btn-secondary sin-corte" type="button" onclick="verPerfil(${u.id_usuario})">Ver perfil</button>${puedeEditarUsuarios ? `<button class="btn-small btn-secondary" type="button" aria-haspopup="menu" onclick="menuUsuario(this, ${u.id_usuario})">Acciones ▾</button>` : ''}</div></td>
+        <td><div class="table-actions acciones-juntas"><button class="btn-small btn-secondary sin-corte" type="button" onclick="verPerfil(${u.id_usuario})">Ver perfil</button>${puedeEditarUsuarios && u.gestionable ? `<button class="btn-small btn-secondary" type="button" aria-haspopup="menu" onclick="menuUsuario(this, ${u.id_usuario})">Acciones ▾</button>` : ''}</div></td>
     </tr>`).join('') : '<tr><td colspan="8" class="empty-state">No se encontraron usuarios.</td></tr>';
 }
 
@@ -152,7 +152,7 @@ async function verPerfil(id) {
             ['Último ingreso', p.ultimo_login_en ? `${Consultorio.fecha(p.ultimo_login_en)} ${p.ultimo_login_en.slice(11, 16)}` : 'Nunca ingresó'],
             ['Firma', imagen(p.url_firma)], ['Sello', imagen(p.url_sello)], ['Sello y firma', imagen(p.url_firma_sello)]
         ]),
-        pie: `${puedeEditarPerfiles ? '<button type="button" class="btn-secondary" data-ref="editar">Editar perfil</button>' : ''}<button type="button" data-cerrar>Cerrar</button>`
+        pie: `${puedeEditarPerfiles && usuariosDatos.find(u => Number(u.id_usuario) === id).gestionable ? '<button type="button" class="btn-secondary" data-ref="editar">Editar perfil</button>' : ''}<button type="button" data-cerrar>Cerrar</button>`
     });
     ventana.refs.editar?.addEventListener('click', () => editarPerfil(id));
     ventana.dialogo.addEventListener('close', () => ventana.dialogo.remove());

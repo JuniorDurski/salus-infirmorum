@@ -7,8 +7,8 @@ $q = $_GET['q'] ?? 'listar';
 
 try {
     if ($q === 'listar') {
-        requerirAlgunPermiso($conexion, ['roles.ver', 'usuarios.ver'], true);
-        listarRoles($conexion);
+        $identidad = requerirAlgunPermiso($conexion, ['roles.ver', 'usuarios.ver'], true);
+        listarRoles($conexion, $identidad);
     }
 
     if ($q === 'guardar') {
@@ -18,9 +18,9 @@ try {
     }
 
     if ($q === 'cambiar_estado') {
-        requerirAutenticacion($conexion, 'roles.editar', true);
+        $identidad = requerirAutenticacion($conexion, 'roles.editar', true);
         validarCsrf();
-        cambiarEstadoRol($conexion);
+        cambiarEstadoRol($conexion, $identidad);
     }
 
     responderJson(['status' => 'error', 'mensaje' => 'Operación no válida.'], 400);
@@ -29,7 +29,7 @@ try {
     responderJson(['status' => 'error', 'mensaje' => 'No se pudo completar la operación.'], 422);
 }
 
-function listarRoles(mysqli $db): void
+function listarRoles(mysqli $db, array $identidad): void
 {
     $rs = $db->query(
         "SELECT r.id_rol, r.codigo, r.nombre, r.descripcion, r.activo,
@@ -42,13 +42,22 @@ function listarRoles(mysqli $db): void
          ORDER BY r.nombre"
     );
     $datos = $rs->fetch_all(MYSQLI_ASSOC);
+    $fuera = rolesFueraDeAlcance($db, $identidad);
     foreach ($datos as &$fila) {
+        $fila['gestionable'] = !in_array((int) $fila['id_rol'], $fuera, true);
         $fila['permiso_ids'] = $fila['permiso_ids'] === ''
             ? []
             : array_map('intval', explode(',', $fila['permiso_ids']));
     }
     unset($fila);
     responderJson($datos);
+}
+
+function exigirRolGestionable(mysqli $db, array $identidad, int $id): void
+{
+    if (in_array($id, rolesFueraDeAlcance($db, $identidad), true)) {
+        responderJson(['status' => 'error', 'mensaje' => 'No puede modificar un rol con más permisos que los suyos.'], 403);
+    }
 }
 
 function guardarRol(mysqli $db, array $identidad): void
@@ -71,10 +80,15 @@ function guardarRol(mysqli $db, array $identidad): void
         if ($actual === null) {
             responderJson(['status' => 'error', 'mensaje' => 'Rol no encontrado.'], 404);
         }
+        exigirRolGestionable($db, $identidad, $id);
         if ($actual['codigo'] === 'ADMIN') {
             $codigo = 'ADMIN';
             $permisos = todosLosPermisosActivos($db);
         }
+    }
+
+    if (array_diff($permisos, permisosAsignables($db, $identidad)) !== []) {
+        responderJson(['status' => 'error', 'mensaje' => 'No puede otorgar permisos que usted no tiene.'], 403);
     }
 
     $db->begin_transaction();
@@ -116,7 +130,7 @@ function todosLosPermisosActivos(mysqli $db): array
     return array_map('intval', array_column($rs->fetch_all(MYSQLI_ASSOC), 'id_permiso'));
 }
 
-function cambiarEstadoRol(mysqli $db): void
+function cambiarEstadoRol(mysqli $db, array $identidad): void
 {
     $id = (int) ($_POST['id_rol'] ?? 0);
     $activo = !empty($_POST['activo']) ? 1 : 0;
@@ -127,6 +141,7 @@ function cambiarEstadoRol(mysqli $db): void
     if ($rol === null) {
         responderJson(['status' => 'error', 'mensaje' => 'Rol no encontrado.'], 404);
     }
+    exigirRolGestionable($db, $identidad, $id);
     if ($rol['codigo'] === 'ADMIN' && $activo === 0) {
         responderJson(['status' => 'error', 'mensaje' => 'El rol ADMIN no puede desactivarse.'], 400);
     }

@@ -7,12 +7,16 @@ $q = $_GET['q'] ?? 'listar';
 
 try {
     if ($q === 'listar') {
-        requerirAlgunPermiso($conexion, ['permisos.ver', 'roles.ver'], true);
+        $identidad = requerirAlgunPermiso($conexion, ['permisos.ver', 'roles.ver'], true);
         $rs = $conexion->query(
             'SELECT id_permiso, codigo, nombre, descripcion, activo
              FROM permisos ORDER BY codigo'
         );
-        responderJson($rs->fetch_all(MYSQLI_ASSOC));
+        $asignables = permisosAsignables($conexion, $identidad);
+        responderJson(array_map(
+            static fn(array $p): array => $p + ['asignable' => in_array((int) $p['id_permiso'], $asignables, true)],
+            $rs->fetch_all(MYSQLI_ASSOC)
+        ));
     }
 
     if ($q === 'guardar') {
@@ -72,7 +76,7 @@ function guardarPermiso(mysqli $db, array $identidad): void
         $actorId = (int) $identidad['id_usuario'];
         $stmt = $db->prepare(
             "INSERT IGNORE INTO rol_permisos (id_rol, id_permiso, asignado_por)
-             SELECT id_rol, ?, ? FROM roles WHERE codigo = 'ADMIN'"
+             SELECT id_rol, ?, ? FROM roles WHERE codigo IN ('ADMIN', 'ADMINISTRADOR')"
         );
         $stmt->bind_param('ii', $id, $actorId);
         $stmt->execute();

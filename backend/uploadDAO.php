@@ -45,7 +45,7 @@ if ($esFirma) {
         'firma_sello' => 'url_firma_sello',
         'sello' => 'url_sello',
     ];
-    $id = idPerfilElegido($identidad, $_POST['id_usuario'] ?? 0);
+    $id = idPerfilElegido($conexion, $identidad, $_POST['id_usuario'] ?? 0);
     if (consultarFila($conexion, 'SELECT 1 FROM usuarios WHERE id_usuario = ?', [$id]) === null) {
         responderJson(['status' => 'error', 'mensaje' => 'Usuario no encontrado.'], 404);
     }
