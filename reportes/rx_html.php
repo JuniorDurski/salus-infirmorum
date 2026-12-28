@@ -74,9 +74,6 @@ function estudiosInformeRx(string $escuela): array
         case 'EMABEL':
             $torax['titulo'] = 'RADIOGRAFÍA DE TÓRAX PA. Y LATERAL.';
             $torax['hallazgos'][0] = 'Pulmones aireados, hilios simétricos, trama hiliar e hilio basal conservada.';
-            if ($escuela === 'ACADEMIL') {
-                $torax['hallazgos'][4] = 'Material de osteosíntesis a nivel de la clavícula derecha.';
-            }
             $lumbar = [
                 'titulo' => 'RADIOGRAFÍA DE COLUMNA LUMBO SACRA AP. LAT.',
                 'hallazgos' => [

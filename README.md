@@ -160,7 +160,7 @@ los estudios están centrados.
 | ISEPOL, ACADEPOL, COLEPOL, COMISOE, DIGETREN, DROGAS | Tórax PA y columna lumbar AP y lateral. |
 | DISERGEMIL | Tórax PA y lateral, y columna lumbar AP y lateral. |
 | LICEMIL, LICEMIL \| CARDENAS, LICEMIL \| SANTOS | Tórax PA y lateral, y senos paranasales; sin columna lumbar. |
-| ACADEMIL | Tórax PA y lateral, columna lumbo sacra AP/LAT y senos paranasales. Conserva su texto de osteosíntesis. |
+| ACADEMIL | Tórax PA y lateral, columna lumbo sacra AP/LAT y senos paranasales. |
 | EMABEL | Tórax PA y lateral, columna lumbo sacra AP/LAT y senos paranasales. |
 | DISERSANFA | Tórax PA y cráneo AP. |
 
