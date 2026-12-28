@@ -164,25 +164,16 @@ function requerirAlgunPermiso(mysqli $db, array $permisos, bool $api = false): a
     exit('Acceso denegado');
 }
 
+/**
+ * Borra los datos de la sesión y la reemplaza por una vacía. No se destruye: la pantalla de
+ * ingreso puede mostrarse en este mismo pedido y su token CSRF tiene que quedar guardado.
+ */
 function cerrarSesionSegura(): void
 {
     $_SESSION = [];
 
-    if (ini_get('session.use_cookies')) {
-        $parametros = session_get_cookie_params();
-        setcookie(
-            session_name(),
-            '',
-            time() - 42000,
-            $parametros['path'],
-            $parametros['domain'],
-            (bool) $parametros['secure'],
-            (bool) $parametros['httponly']
-        );
-    }
-
     if (session_status() === PHP_SESSION_ACTIVE) {
-        session_destroy();
+        session_regenerate_id(true);
     }
 }
 
