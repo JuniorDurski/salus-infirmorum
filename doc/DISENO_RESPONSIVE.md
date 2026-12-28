@@ -62,6 +62,9 @@ Funciona igual con `data-table` o `tabla-seguridad`.
   partirse (cédula, edad): `sin-corte` en la celda. Tabla de pocas columnas junto a un formulario:
   `tabla-compacta`, que le quita el ancho mínimo.
 - **Muchas acciones por fila:** un solo botón que abre `Consultorio.menu(boton, opciones)`. Ver `pacientes.php`.
+- **Ordenar por columna:** `data-orden="campo"` en cada `<th>` y
+  `const ordenar = Salus.ordenarTabla(tabla, pintar, 'nombre')`; al pintar, usar `ordenar(datos)`. En
+  celular aparece la lista "Ordenar por". Ver `usuarios.php`.
 - **Tablas técnicas** (ergometría, `.ergo-tabla`): no se convierten en tarjetas. Llevan un
   `min-width` para que las celdas se lean y se deslizan dentro de `.table-wrap`.
 

@@ -192,6 +192,42 @@
             etiquetar();
             [...tabla.tBodies].forEach(cuerpo => new MutationObserver(etiquetar).observe(cuerpo, { childList: true }));
         },
+        // Ordena una lista por columna. Cada <th data-orden="campo"> pasa a ser un botón; en
+        // celular, donde no hay encabezado, se elige en la lista "Ordenar por". Devuelve la
+        // función que ordena los datos antes de pintarlos. Los vacíos quedan al final.
+        ordenarTabla(tabla, repintar, inicial) {
+            const columnas = [...tabla.querySelectorAll('th[data-orden]')];
+            const comparar = new Intl.Collator('es', { numeric: true, sensitivity: 'base' }).compare;
+            let campo = inicial, sentido = 1;
+            const caja = document.createElement('div');
+            caja.className = 'campo orden-movil';
+            caja.innerHTML = `<label>Ordenar por</label><select aria-label="Ordenar por">${columnas.map(th =>
+                [1, -1].map(s => `<option value="${th.dataset.orden}|${s}">${Salus.escape(th.textContent.trim())} ${s === 1 ? '↑' : '↓'}</option>`).join('')).join('')}</select>`;
+            const lista = caja.querySelector('select');
+            const marcar = () => {
+                columnas.forEach(th => th.setAttribute('aria-sort', th.dataset.orden !== campo ? 'none' : sentido === 1 ? 'ascending' : 'descending'));
+                lista.value = `${campo}|${sentido}`;
+            };
+            lista.addEventListener('change', () => {
+                const [c, s] = lista.value.split('|');
+                campo = c; sentido = Number(s); marcar(); repintar();
+            });
+            columnas.forEach(th => {
+                const boton = document.createElement('button');
+                boton.type = 'button'; boton.className = 'th-orden'; boton.textContent = th.textContent.trim();
+                boton.addEventListener('click', () => {
+                    sentido = campo === th.dataset.orden ? -sentido : 1;
+                    campo = th.dataset.orden; marcar(); repintar();
+                });
+                th.replaceChildren(boton);
+            });
+            tabla.closest('.table-wrap').before(caja);
+            marcar();
+            return datos => [...datos].sort((a, b) => {
+                const x = String(a[campo] ?? ''), y = String(b[campo] ?? '');
+                return !x || !y ? Number(!x) - Number(!y) : comparar(x, y) * sentido;
+            });
+        },
         // Reúne varias opciones de impresión en un botón desplegable (solo pantallas chicas).
         menuImpresion(caja) {
             const boton = document.createElement('button');
