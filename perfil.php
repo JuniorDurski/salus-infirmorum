@@ -1,10 +1,10 @@
 <?php
 include 'conexion.php';
 $usuarioAutenticado = requerirAutenticacion($conexion, 'perfil.editar');
-$esSuperadmin = in_array('ADMIN', $usuarioAutenticado['roles'], true);
+$cambiaUsuario = tienePermiso($usuarioAutenticado, 'usuarios.editar');
 $idPerfil = (int) ($_GET['id'] ?? 0) ?: (int) $usuarioAutenticado['id_usuario'];
 $esPropio = $idPerfil === (int) $usuarioAutenticado['id_usuario'];
-if (!$esPropio && !$esSuperadmin) {
+if (!$esPropio && !tienePermiso($usuarioAutenticado, 'usuarios.perfil.editar')) {
     http_response_code(403);
     exit('Acceso denegado');
 }
@@ -28,7 +28,7 @@ include 'consultorio_scripts.php';
             <input type="hidden" name="id_usuario" value="<?= $idPerfil ?>">
             <div class="field-grid compacta">
                 <div class="campo"><label for="ci">CI</label><div class="campo-con-boton"><input name="ci" id="ci" maxlength="30" required><button class="btn-secondary" type="button" id="btnBuscarCi" title="Buscar en el padrón de cédulas">Buscar</button></div><small id="avisoCi" role="status"></small></div>
-                <div class="campo"><label for="usuario">Usuario</label><input name="usuario" id="usuario" maxlength="60" autocapitalize="characters" data-uppercase required pattern="[A-Za-z0-9._\-]{3,60}" title="De 3 a 60 letras sin acento, números, punto, guion o guion bajo"<?= $esSuperadmin ? '' : ' readonly class="bloqueado"' ?>></div>
+                <div class="campo"><label for="usuario">Usuario</label><input name="usuario" id="usuario" maxlength="60" autocapitalize="characters" data-uppercase required pattern="[A-Za-z0-9._\-]{3,60}" title="De 3 a 60 letras sin acento, números, punto, guion o guion bajo"<?= $cambiaUsuario ? '' : ' readonly class="bloqueado"' ?>></div>
                 <div class="campo full"><label for="nombre">Nombre</label><input name="nombre" id="nombre" maxlength="250" data-uppercase></div>
                 <div class="campo full"><label for="es_femenino">Sexo</label><select name="es_femenino" id="es_femenino" required><option value="">Seleccione</option><option value="0">Masculino</option><option value="1">Femenino</option></select></div>
                 <div id="cajaTelefono"></div>

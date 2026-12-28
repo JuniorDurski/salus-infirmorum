@@ -83,7 +83,7 @@ include 'consultorio_scripts.php';
 </dialog>
 <?php endif; ?>
 <script>
-const esSuperadmin = <?= in_array('ADMIN', $usuarioAutenticado['roles'], true) ? 'true' : 'false' ?>;
+const puedeEditarPerfiles = <?= tienePermiso($usuarioAutenticado, 'usuarios.perfil.editar') ? 'true' : 'false' ?>;
 const idPropio = <?= (int) $usuarioAutenticado['id_usuario'] ?>;
 const puedeEditarUsuarios = <?= $puedeEditar ? 'true' : 'false' ?>;
 const csrfUsuarios = <?= json_encode(tokenCsrf()) ?>;
@@ -130,7 +130,7 @@ function menuUsuario(boton, id) {
     const esPropio = id === idPropio;
     Consultorio.menu(boton, [
         ['Editar Rol', () => editarUsuario(id)],
-        esSuperadmin && ['Editar perfil', () => editarPerfil(id)],
+        puedeEditarPerfiles && ['Editar perfil', () => editarPerfil(id)],
         !esPropio && ['Restablecer clave', () => resetClave(id)],
         !esPropio && (activo ? ['Desactivar', () => estadoUsuario(id, 0), 'peligro'] : ['Activar', () => estadoUsuario(id, 1)])
     ]);
@@ -152,7 +152,7 @@ async function verPerfil(id) {
             ['Último ingreso', p.ultimo_login_en ? `${Consultorio.fecha(p.ultimo_login_en)} ${p.ultimo_login_en.slice(11, 16)}` : 'Nunca ingresó'],
             ['Firma', imagen(p.url_firma)], ['Sello', imagen(p.url_sello)], ['Sello y firma', imagen(p.url_firma_sello)]
         ]),
-        pie: `${esSuperadmin ? '<button type="button" class="btn-secondary" data-ref="editar">Editar perfil</button>' : ''}<button type="button" data-cerrar>Cerrar</button>`
+        pie: `${puedeEditarPerfiles ? '<button type="button" class="btn-secondary" data-ref="editar">Editar perfil</button>' : ''}<button type="button" data-cerrar>Cerrar</button>`
     });
     ventana.refs.editar?.addEventListener('click', () => editarPerfil(id));
     ventana.dialogo.addEventListener('close', () => ventana.dialogo.remove());

@@ -66,8 +66,8 @@ try {
 
         case 'buscar_cedula':
             $identidad = requerirAlgunPermiso($conexion, ['usuarios.editar', 'perfil.editar'], true);
-            // Sin permiso sobre usuarios, solo consulta para su propio perfil.
-            $administra = tienePermiso($identidad, 'usuarios.editar');
+            // Sin permiso sobre otros usuarios, solo consulta para su propio perfil.
+            $administra = tienePermiso($identidad, 'usuarios.editar') || tienePermiso($identidad, 'usuarios.perfil.editar');
             buscarCedulaUsuario($conexion, (string) ($_GET['ci'] ?? ''), $administra ? (int) ($_GET['id_usuario'] ?? 0) : $identidad['id_usuario'], $administra);
             break;
 
@@ -276,16 +276,6 @@ function cambiarTema(mysqli $db, int $idUsuario): void
     responderJson(['status' => 'ok']);
 }
 
-/** Perfil sobre el que se trabaja: el propio o, para un superadministrador, el de cualquiera. */
-function idPerfilElegido(array $identidad, $elegido): int
-{
-    $id = (int) $elegido ?: $identidad['id_usuario'];
-    if ($id !== $identidad['id_usuario'] && !in_array('ADMIN', $identidad['roles'], true)) {
-        responderJson(['status' => 'error', 'mensaje' => 'Solo un superadministrador puede editar el perfil de otro usuario.'], 403);
-    }
-    return $id;
-}
-
 /** Todos los datos del perfil, o null si el usuario no existe. */
 function datosPerfil(mysqli $db, int $id): ?array
 {
@@ -329,8 +319,8 @@ function guardarConfiguracion(mysqli $db, array $identidad, int $id): void
     if ($anterior === null) {
         responderJson(['status' => 'error', 'mensaje' => 'Usuario no encontrado.'], 404);
     }
-    // El nombre de usuario lo asigna la administración.
-    if (!in_array('ADMIN', $identidad['roles'], true)) {
+    // El nombre de usuario lo asigna quien administra usuarios.
+    if (!tienePermiso($identidad, 'usuarios.editar')) {
         $_POST['usuario'] = $anterior['usuario'];
     }
     $datos = datosUsuarioRecibidos($db, $anterior);

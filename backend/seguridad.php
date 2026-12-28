@@ -134,6 +134,16 @@ function requerirAutenticacion(
     return $identidad;
 }
 
+/** Perfil sobre el que se trabaja: el propio o, con "usuarios.perfil.editar", el de otra persona. */
+function idPerfilElegido(array $identidad, $elegido): int
+{
+    $id = (int) $elegido ?: (int) $identidad['id_usuario'];
+    if ($id !== (int) $identidad['id_usuario'] && !tienePermiso($identidad, 'usuarios.perfil.editar')) {
+        responderJson(['status' => 'error', 'mensaje' => 'No tiene permiso para editar el perfil de otro usuario.'], 403);
+    }
+    return $id;
+}
+
 function rutaBaseAplicacion(): string
 {
     $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '/');

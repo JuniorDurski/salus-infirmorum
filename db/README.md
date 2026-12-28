@@ -55,7 +55,8 @@ Desde `V71` los nombres de usuario se guardan en mayúsculas (`ADMIN`) y
 
 El nombre de un usuario sale de su CI, buscada en el padrón y en los pacientes: solo se
 escribe a mano si no se encuentra. Una CI que empieza con 0 es provisoria y no se busca.
-Cada uno edita su perfil en `perfil.php`; un ADMIN, el de cualquiera con `perfil.php?id=N`.
+Cada uno edita su perfil en `perfil.php`. Para editar el de otra persona (`perfil.php?id=N`) hace
+falta el permiso `usuarios.perfil.editar` (`V73`).
 
 La firma y los sellos se aceptan solo en PNG o WEBP, por el fondo transparente.
 Las firmas, sellos y fotos no se reciben como URLs escritas manualmente. El
