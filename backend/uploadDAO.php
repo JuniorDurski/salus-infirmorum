@@ -19,6 +19,7 @@ if ((int) $archivo['size'] > 5 * 1024 * 1024) {
     responderJson(['status' => 'error', 'mensaje' => 'La imagen no puede superar 5 MB.'], 400);
 }
 
+$esFirma = in_array($tipo, ['firma', 'firma_sello', 'sello'], true);
 $finfo = new finfo(FILEINFO_MIME_TYPE);
 $mime = $finfo->file($archivo['tmp_name']);
 $extensiones = [
@@ -26,14 +27,18 @@ $extensiones = [
     'image/png' => 'png',
     'image/webp' => 'webp',
 ];
+// La firma y los sellos van sobre el texto de los documentos: necesitan un formato con transparencia.
+if ($esFirma) unset($extensiones['image/jpeg']);
 if (!isset($extensiones[$mime]) || @getimagesize($archivo['tmp_name']) === false) {
-    responderJson(['status' => 'error', 'mensaje' => 'Solo se permiten imágenes JPG, PNG o WEBP.'], 400);
+    responderJson(['status' => 'error', 'mensaje' => $esFirma
+        ? 'La imagen debe ser PNG o WEBP, que permiten fondo transparente.'
+        : 'Solo se permiten imágenes JPG, PNG o WEBP.'], 400);
 }
 
 $raizProyecto = dirname(__DIR__);
 $nombreArchivo = bin2hex(random_bytes(16)) . '.' . $extensiones[$mime];
 
-if (in_array($tipo, ['firma', 'firma_sello', 'sello'], true)) {
+if ($esFirma) {
     $identidad = requerirAutenticacion($conexion, 'perfil.editar', true);
     $columnas = [
         'firma' => 'url_firma',
@@ -92,9 +97,30 @@ try {
         responderJson(['status' => 'error', 'mensaje' => 'Paciente no encontrado.'], 404);
     }
     if ($tabla === 'pacientes') auditarPaciente($conexion, $id, $pacienteAnterior);
+    else registrarAuditoria($conexion, 'SEGURIDAD', 'usuario_configuraciones', 'MODIFICAR', $id, null, [$columna => $rutaRelativa]);
 } catch (Throwable $e) {
     @unlink($rutaAbsoluta);
     throw $e;
 }
 
-responderJson(['status' => 'ok', 'url' => $rutaRelativa]);
+$respuesta = ['status' => 'ok', 'url' => $rutaRelativa];
+if ($esFirma && !tieneTransparencia($rutaAbsoluta, $mime)) {
+    $respuesta['aviso'] = 'Imagen guardada, pero su fondo no es transparente: en los documentos se verá el recuadro.';
+}
+responderJson($respuesta);
+
+/** Busca algún punto transparente en una muestra de la imagen. */
+function tieneTransparencia(string $ruta, string $mime): bool
+{
+    [$ancho, $alto] = getimagesize($ruta);
+    if ($ancho * $alto > 25_000_000) return true; // Demasiado grande para revisarla.
+    $imagen = $mime === 'image/png' ? @imagecreatefrompng($ruta) : @imagecreatefromwebp($ruta);
+    if ($imagen === false) return true;
+    for ($i = 0; $i < 200; $i++) {
+        for ($j = 0; $j < 200; $j++) {
+            $color = imagecolorat($imagen, intdiv($i * $ancho, 200), intdiv($j * $alto, 200));
+            if (imagecolorsforindex($imagen, $color)['alpha'] > 0) return true;
+        }
+    }
+    return false;
+}
