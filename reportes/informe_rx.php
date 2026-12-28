@@ -5,6 +5,7 @@ error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 require_once __DIR__ . '/../mpdf/vendor/autoload.php';
 require_once __DIR__ . '/../backend/conexion.php';
 require_once __DIR__ . '/membrete_clinica.php';
+require_once __DIR__ . '/rx_html.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -47,36 +48,7 @@ $mpdf->SetTitle('Informes RX');
 $mpdf->SetAuthor('Clínica Médica Florentín');
 
 $membrete = membreteClinicaHtml();
-$css = '
-<style>
-    body { color: #000; font-family: "Times New Roman", freeserif, serif; font-size: 10pt; }
-    .rx-content { margin: 4mm 0 0; width: 100%; }
-    .rx-patient { border-collapse: collapse; font-family: "Times New Roman", freeserif, serif; font-size: 12pt; line-height: 1.1; margin: 0; table-layout: fixed; width: 100%; }
-    .rx-patient td { height: 6mm; padding: 0; vertical-align: middle; white-space: nowrap; }
-    .rx-patient-label { width: 35%; }
-    .rx-patient-separator { width: 3%; }
-    .rx-patient-value { width: 17%; }
-    .rx-patient-secondary-label { width: 9%; }
-    .rx-patient-secondary-separator { width: 3%; }
-    .rx-patient-secondary-value { width: 33%; }
-    .rx-patient-rule { border-top: 0.25mm solid #000; margin: 1mm 0 0; width: 100%; }
-    .rx-study-title { font-size: 14pt; font-weight: normal; margin: 19mm 0 11mm; text-align: center; }
-    .rx-report-title { font-size: 11pt; margin: 0 0 5mm; text-decoration: underline; }
-    .rx-findings { font-size: 11.5pt; font-style: italic; line-height: 1.25; margin: 0 0 0 9mm; padding-left: 4mm; }
-    .rx-findings li { padding: 0 0 1mm 1.5mm; }
-    .rx-lumbar { font-size: 9pt; line-height: 1.2; margin-top: 13mm; }
-    .rx-lumbar-title { margin: 0 0 7mm 0; }
-    .rx-lumbar-row { border-collapse: collapse; margin-left: 10mm; width: 85%; }
-    .rx-lumbar-row td { padding: 0 0 6mm 0; vertical-align: top; }
-    .rx-lumbar-dash { width: 7mm; }
-    .rx-signature { font-size: 10pt; line-height: 1.15; margin: 2mm 0 0; }
-    .rx-signature-name { font-family: ' . $fuenteFirma . ', freeserif, serif; font-size: 26pt; line-height: 1; margin: 1mm 0 0; }
-    .rx-registration { font-family: "Times New Roman", freeserif, serif; font-size: 12pt; margin: 1.5mm 0 0 9.5mm; }
-    .rx-bottom-rule { border-top: 0.25mm solid #000; margin: 5mm 0 0; width: 100%; }
-    .rx-disc-space { height: 55mm; }
-</style>';
-
-$mpdf->WriteHTML($css);
+$mpdf->WriteHTML(estilosInformeRx($fuenteFirma));
 
 foreach ($pacientes as $indice => $paciente) {
     if ($indice > 0) {
@@ -90,10 +62,7 @@ foreach ($pacientes as $indice => $paciente) {
     $etiquetaDocumento = etiquetaDocumento($paciente['ci'], 'CI', 'DOCUMENTO');
     $anchoEtiqueta = $etiquetaDocumento === 'CI' ? 9 : 18; // "DOCUMENTO" necesita más lugar.
     $codigo = htmlspecialchars(trim((string) ($paciente['codigo_paciente'] ?? '')), ENT_QUOTES, 'UTF-8');
-    $escuela = mb_strtoupper(trim((string) ($paciente['escuela'] ?? '')), 'UTF-8');
-    $tituloTorax = $escuela === 'DISERGEMIL'
-        ? 'RADIOGRAFÍA DE TÓRAX PA Y LATERAL'
-        : 'RADIOGRAFÍA DE TÓRAX PA';
+    $estudios = estudiosInformeRxHtml((string) ($paciente['escuela'] ?? ''));
     // Siempre hay código: el cargado a mano o el generado "NNN-ID".
     $celdaCodigo = '<td class="rx-patient-secondary-label" style="width:' . $anchoEtiqueta . '%;"><b>COD</b></td><td class="rx-patient-secondary-separator" width="3%">:</td><td class="rx-patient-secondary-value" style="width:' . (42 - $anchoEtiqueta) . '%;">' . $codigo . '</td>';
 
@@ -122,25 +91,7 @@ foreach ($pacientes as $indice => $paciente) {
         </table>
         <div class="rx-patient-rule"></div>
 
-        <div class="rx-study-title">' . $tituloTorax . '</div>
-        <div class="rx-report-title">INFORME RADIOLÓGICO:</div>
-
-        <ul class="rx-findings">
-            <li>Pulmones aireados, hilos simétricos, trama hiliar e hilo basal conservada.</li>
-            <li>Índice cardiopulmonar conservado.</li>
-            <li>Mediastino no ensanchado.</li>
-            <li>Senos cardio y costofrénicos libres.</li>
-            <li>No se identifican signos de consolidación.</li>
-        </ul>
-
-        <div class="rx-lumbar">
-            <div class="rx-lumbar-title">RADIOGRAFIA DE COLUMNA LUMBAR AP Y LATERAL</div>
-            <table class="rx-lumbar-row">
-                <tr><td class="rx-lumbar-dash">-</td><td>Alineacion sagital y altura de los cuerpos vertebrales conservados</td></tr>
-                <tr><td class="rx-lumbar-dash">-</td><td>Mineralización osea conservada</td></tr>
-                <tr><td class="rx-lumbar-dash">-</td><td>No se aprecian trazos de fracturas</td></tr>
-            </table>
-        </div>
+        ' . $estudios . '
 
         <div class="rx-signature">
             <div>Atte.</div>
@@ -154,4 +105,4 @@ foreach ($pacientes as $indice => $paciente) {
     $mpdf->WriteHTML($html);
 }
 
-$pdf = $mpdf->Output('Informes_RX.pdf', $destinoPdf ?? 'I');
+$pdf = $mpdf->Output($nombreArchivoRx ?? 'Informes_RX.pdf', $destinoPdf ?? 'I');

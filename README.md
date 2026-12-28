@@ -145,6 +145,25 @@ junto con el cobro que crea el registro. En los informes se imprime
 `orden-código` (`036-A12`) cuando hay código cargado y `orden-id paciente`
 (`036-58`) cuando no lo hay.
 
+## Informes RX
+
+**POSTULANTES > INFORME RX** elige el contenido por la escuela registrada del
+postulante, tanto en impresión individual como en lotes con varias escuelas.
+Las rutas se declaran en `backend/radiologia_catalogo.php`; todos los informes
+comparten la plantilla `reportes/informe_rx.php` y los textos y estilos de
+`reportes/rx_html.php`. Conservan el membrete, los datos del postulante, la hoja
+legal y la firma; los hallazgos usan viñetas en negrita cursiva y los títulos de
+los estudios están centrados.
+
+| Escuela | Estudios RX |
+|---|---|
+| ISEPOL, ACADEPOL, COLEPOL, COMISOE, DIGETREN, DROGAS | Tórax PA y columna lumbar AP y lateral. |
+| DISERGEMIL | Tórax PA y lateral, y columna lumbar AP y lateral. |
+| LICEMIL, LICEMIL \| CARDENAS, LICEMIL \| SANTOS | Tórax PA y lateral, y senos paranasales; sin columna lumbar. |
+| ACADEMIL | Tórax PA y lateral, columna lumbo sacra AP/LAT y senos paranasales. Conserva su texto de osteosíntesis. |
+| EMABEL | Tórax PA y lateral, columna lumbo sacra AP/LAT y senos paranasales. |
+| DISERSANFA | Tórax PA y cráneo AP. |
+
 ## Informes odontológicos
 
 La migración `V46` incorpora **POSTULANTES > INFORMES ODONTO**. El módulo
