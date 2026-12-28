@@ -97,7 +97,7 @@ try {
 
 function iniciarSesion(mysqli $db): void
 {
-    $identificador = trim($_POST['identificador'] ?? $_POST['ci'] ?? '');
+    $identificador = mb_strtoupper(trim($_POST['identificador'] ?? $_POST['ci'] ?? ''), 'UTF-8');
     $clave = (string) ($_POST['clave'] ?? '');
 
     if ($identificador === '' || $clave === '') {

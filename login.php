@@ -37,7 +37,7 @@ unset($_SESSION['sesion_expirada']);
             <input type="hidden" id="retorno" value="<?= htmlspecialchars($retorno, ENT_QUOTES) ?>">
             <div class="campo">
                 <label for="identificador">Usuario</label>
-                <input id="identificador" name="identificador" required autofocus autocomplete="username">
+                <input id="identificador" name="identificador" required autofocus autocomplete="username" autocapitalize="characters" data-uppercase>
             </div>
             <div class="campo">
                 <label for="clave">Contraseña</label>
