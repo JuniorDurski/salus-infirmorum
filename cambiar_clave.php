@@ -20,7 +20,7 @@ $identidad = requerirAutenticacion($conexion, null, false, true);
         <h1>Cambiar contraseña</h1>
         <p>Usuario: <strong><?= htmlspecialchars($identidad['usuario']) ?></strong></p>
         <?php if ($identidad['clave_predeterminada']): ?>
-            <p>Debe reemplazar la contraseña temporal antes de continuar.</p>
+            <p>Elija una contraseña nueva o siga usando la que le asignaron.</p>
         <?php endif; ?>
         <form id="formClave">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(tokenCsrf(), ENT_QUOTES) ?>">
@@ -28,12 +28,13 @@ $identidad = requerirAutenticacion($conexion, null, false, true);
                 <label for="clave_actual">Contraseña actual</label>
                 <input type="password" id="clave_actual" name="clave_actual" required autocomplete="current-password" data-password-field>
             </div>
-            <div class="campo">
+            <label class="password-visibility" style="margin-bottom:14px"><input type="checkbox" name="mantener" id="mantener" value="1"> Seguir usando mi contraseña actual</label>
+            <div class="campo" data-clave-nueva>
                 <label for="clave_nueva">Nueva contraseña</label>
                 <input type="password" id="clave_nueva" name="clave_nueva" required autocomplete="new-password" data-password-field>
                 <small>Puede utilizar cualquier contraseña que no esté vacía.</small>
             </div>
-            <div class="campo">
+            <div class="campo" data-clave-nueva>
                 <label for="clave_confirmacion">Confirmar nueva contraseña</label>
                 <input type="password" id="clave_confirmacion" name="clave_confirmacion" required autocomplete="new-password" data-password-field>
             </div>
@@ -44,6 +45,12 @@ $identidad = requerirAutenticacion($conexion, null, false, true);
     </section>
 </main>
 <script>
+document.getElementById('mantener').addEventListener('change', function () {
+    document.querySelectorAll('[data-clave-nueva]').forEach(caja => {
+        caja.hidden = this.checked;
+        caja.querySelector('input').disabled = this.checked;
+    });
+});
 document.getElementById('formClave').addEventListener('submit', async function (evento) {
     evento.preventDefault();
     const mensaje = document.getElementById('mensaje');

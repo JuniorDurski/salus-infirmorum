@@ -194,6 +194,10 @@ function cambiarClave(mysqli $db, array $identidad): void
     $actual = (string) ($_POST['clave_actual'] ?? '');
     $nueva = (string) ($_POST['clave_nueva'] ?? '');
     $confirmacion = (string) ($_POST['clave_confirmacion'] ?? '');
+    // Puede seguir con la que tiene, por ejemplo la predeterminada que le asignaron.
+    if (!empty($_POST['mantener'])) {
+        $nueva = $confirmacion = $actual;
+    }
 
     if ($nueva !== $confirmacion) {
         responderJson(['status' => 'error', 'mensaje' => 'La confirmación no coincide.'], 400);
@@ -207,9 +211,6 @@ function cambiarClave(mysqli $db, array $identidad): void
 
     if ($fila === null || !password_verify($actual, $fila['clave_hash'])) {
         responderJson(['status' => 'error', 'mensaje' => 'La contraseña actual no es correcta.'], 400);
-    }
-    if (password_verify($nueva, $fila['clave_hash'])) {
-        responderJson(['status' => 'error', 'mensaje' => 'La nueva contraseña debe ser diferente.'], 400);
     }
 
     $hash = password_hash($nueva, PASSWORD_DEFAULT);
