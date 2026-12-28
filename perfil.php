@@ -47,7 +47,7 @@ include 'consultorio_scripts.php';
     <section class="panel-seguridad">
         <h2>Firma y sello</h2>
         <p>Use imágenes PNG o WEBP con fondo transparente. Se guardan al subirlas.</p>
-        <?php foreach (['firma' => 'Firma', 'firma_sello' => 'Firma y sello', 'sello' => 'Sello'] as $tipo => $etiqueta): ?>
+        <?php foreach (['firma' => 'Firma', 'sello' => 'Sello', 'firma_sello' => 'Sello y firma'] as $tipo => $etiqueta): ?>
         <div class="campo"><label for="<?= $tipo ?>"><?= $etiqueta ?></label><img id="img_<?= $tipo ?>" class="previsualizacion" alt="<?= $etiqueta ?>" hidden><input type="file" id="<?= $tipo ?>" accept="image/png,image/webp"><button class="boton" type="button" onclick="subir('<?= $tipo ?>', this)">Subir <?= mb_strtolower($etiqueta) ?></button></div>
         <?php endforeach; ?>
         <div id="mensajeUpload" class="mensaje" role="status"></div>

@@ -150,7 +150,7 @@ async function verPerfil(id) {
             ['Universidad', p.universidad], ['Número de registro', p.numero_registro],
             ['Apariencia', Number(p.modo_oscuro) ? 'Modo oscuro' : 'Modo claro'],
             ['Último ingreso', p.ultimo_login_en ? `${Consultorio.fecha(p.ultimo_login_en)} ${p.ultimo_login_en.slice(11, 16)}` : 'Nunca ingresó'],
-            ['Firma', imagen(p.url_firma)], ['Firma y sello', imagen(p.url_firma_sello)], ['Sello', imagen(p.url_sello)]
+            ['Firma', imagen(p.url_firma)], ['Sello', imagen(p.url_sello)], ['Sello y firma', imagen(p.url_firma_sello)]
         ]),
         pie: `${esSuperadmin ? '<button type="button" class="btn-secondary" data-ref="editar">Editar perfil</button>' : ''}<button type="button" data-cerrar>Cerrar</button>`
     });
