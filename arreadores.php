@@ -11,7 +11,7 @@ include 'menu.php';
     <div>
         <span class="eyebrow">Postulantes · Configuración</span>
         <h1>Arreadores y convenios</h1>
-        <p>Administre los arreadores y las tarifas por escuela para <?= $anioActual ?>.</p>
+        <p>Administre los arreadores y las tarifas por escuela. Un convenio sigue vigente hasta que se finaliza.</p>
     </div>
     <?php if ($puedeEditar): ?>
     <div class="header-actions">
@@ -75,7 +75,7 @@ include 'menu.php';
         <input type="hidden" name="id_arreador_escuela" id="idConvenio">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(tokenCsrf(), ENT_QUOTES, 'UTF-8') ?>">
         <div class="modal-body">
-            <p class="notice">El convenio corresponde a <?= $anioActual ?>. Todos los importes se cargan manualmente y corresponden a cada postulante.</p>
+            <p class="notice">El convenio corresponde a <span id="anioConvenio"><?= $anioActual ?></span> y sigue vigente hasta que se finalice. Todos los importes se cargan manualmente y corresponden a cada postulante.</p>
             <div class="campo"><label for="convenioArreador">Arreador *</label><select id="convenioArreador" name="id_arreador" required></select></div>
             <div class="campo"><label for="convenioEscuela">Escuela *</label><select id="convenioEscuela" name="id_escuela" required></select></div>
             <div class="campo"><label for="ordenInicio">Orden de inicio *</label><input id="ordenInicio" name="orden_inicio" type="number" min="1" max="60000" step="1" value="1" inputmode="numeric" required><small>Los postulantes de este convenio se numeran cada día desde este número.</small></div>
@@ -124,12 +124,12 @@ async function recargarFinanzas(){
     renderArreadores();
 }
 function actualizarFiltros(){
-    const anioSeleccionado=filtroAnioConvenio.value||String(finanzas.anio);
+    const anioSeleccionado=filtroAnioConvenio.value;
     const escuelaSeleccionada=filtroEscuelaConvenio.value;
     const arreadorSeleccionado=filtroArreadorConvenio.value;
     const anios=[...new Set([Number(finanzas.anio),...(finanzas.convenios||[]).map(c=>Number(c.anio))])].sort((a,b)=>b-a);
-    filtroAnioConvenio.innerHTML=anios.map(a=>`<option value="${a}">${a}</option>`).join('');
-    filtroAnioConvenio.value=anios.includes(Number(anioSeleccionado))?anioSeleccionado:String(finanzas.anio);
+    filtroAnioConvenio.innerHTML='<option value="">Vigentes</option>'+anios.map(a=>`<option value="${a}">${a}</option>`).join('');
+    filtroAnioConvenio.value=anios.includes(Number(anioSeleccionado))?anioSeleccionado:'';
     filtroEscuelaConvenio.innerHTML='<option value="">Todas</option>'+escuelas.map(e=>`<option value="${Number(e.id_escuela)}">${Salus.escape(e.nombre)}</option>`).join('');
     filtroEscuelaConvenio.value=escuelaSeleccionada;
     filtroArreadorConvenio.innerHTML='<option value="">Todos</option>'+(finanzas.arreadores||[]).map(a=>`<option value="${Number(a.id_arreador)}">${Salus.escape(a.nombre)}</option>`).join('');
@@ -145,18 +145,18 @@ function renderArreadores(){
         <td><div class="table-actions">${puedeEditarArreadores?`<button class="btn-small btn-secondary" onclick="editarArreador(${Number(a.id_arreador)})">Editar</button><button class="btn-small ${Number(a.activo)?'btn-danger':'btn-secondary'}" onclick="estadoArreador(${Number(a.id_arreador)},${Number(a.activo)?0:1})">${Number(a.activo)?'Desactivar':'Activar'}</button>`:''}</div></td>
     </tr>`).join(''):'<tr><td colspan="4" class="empty-state">Todavía no hay arreadores.</td></tr>';
 
-    const filtrados=convenios.filter(c=>Number(c.anio)===Number(filtroAnioConvenio.value)
+    const filtrados=convenios.filter(c=>(filtroAnioConvenio.value?Number(c.anio)===Number(filtroAnioConvenio.value):Number(c.activo))
         &&(!filtroEscuelaConvenio.value||Number(c.id_escuela)===Number(filtroEscuelaConvenio.value))
         &&(!filtroArreadorConvenio.value||Number(c.id_arreador)===Number(filtroArreadorConvenio.value)));
     resumenConvenios.textContent=`${filtrados.length} de ${convenios.length} convenio(s)`;
     tablaConvenios.innerHTML=filtrados.length?filtrados.map(c=>`<tr>
-        <td><strong>${Salus.escape(c.escuela)}</strong><br><small>${Salus.escape(c.arreador)} · ${Number(c.anio)}</small>${Number(c.activo)?'':'<br><span class="badge badge-danger">Inactivo</span>'}</td>
+        <td><strong>${Salus.escape(c.escuela)}</strong><br><small>${Salus.escape(c.arreador)} · ${Number(c.anio)}</small>${Number(c.activo)?'':'<br><span class="badge badge-muted">Finalizado</span>'}</td>
         <td class="finance-money">${String(Number(c.orden_inicio)||1).padStart(3,'0')}</td>
         <td class="finance-money">${dinero(c.monto_total_hombre)}</td>
         <td class="finance-money">${dinero(c.monto_total_mujer)}</td>
         <td class="finance-money">${dinero(c.comision_arreador)}</td>
         <td class="finance-money"><strong>${dinero(c.monto_clinica)}</strong></td>
-        <td><div class="table-actions">${puedeEditarArreadores&&Number(c.anio)===Number(finanzas.anio)?`<button class="btn-small btn-secondary" onclick="editarConvenio(${Number(c.id_arreador_escuela)})">Editar</button><button class="btn-small ${Number(c.activo)?'btn-danger':'btn-secondary'}" onclick="estadoConvenio(${Number(c.id_arreador_escuela)},${Number(c.activo)?0:1})">${Number(c.activo)?'Desactivar':'Activar'}</button>`:'<span class="badge badge-muted">Histórico</span>'}</div></td>
+        <td><div class="table-actions">${!puedeEditarArreadores?'':Number(c.activo)?`<button class="btn-small btn-secondary" onclick="editarConvenio(${Number(c.id_arreador_escuela)})">Editar</button><button class="btn-small btn-danger" onclick="estadoConvenio(${Number(c.id_arreador_escuela)},0)">Finalizar</button>`:`<button class="btn-small btn-secondary" onclick="estadoConvenio(${Number(c.id_arreador_escuela)},1)">Reabrir</button>`}</div></td>
     </tr>`).join(''):'<tr><td colspan="7" class="empty-state">No hay convenios para estos filtros.</td></tr>';
 }
 function verArreadores(){modalListaArreadores.showModal();}
@@ -183,19 +183,22 @@ async function estadoArreador(id,activo){
     catch(error){Salus.toast(error.message,'error');}
 }
 function nuevoConvenio(){
-    formConvenio.reset();idConvenio.value='';tituloConvenio.textContent=`Nuevo convenio ${finanzas.anio}`;
+    formConvenio.reset();idConvenio.value='';tituloConvenio.textContent=`Nuevo convenio ${finanzas.anio}`;anioConvenio.textContent=finanzas.anio;
     convenioArreador.innerHTML=opcionesArreadores();convenioEscuela.innerHTML=opcionesEscuelas();mensajeConvenio.textContent='';modalConvenio.showModal();
 }
 function editarConvenio(id){
     const c=finanzas.convenios.find(item=>Number(item.id_arreador_escuela)===Number(id));if(!c)return;
-    formConvenio.reset();idConvenio.value=c.id_arreador_escuela;tituloConvenio.textContent=`Editar convenio ${c.anio}`;
+    formConvenio.reset();idConvenio.value=c.id_arreador_escuela;tituloConvenio.textContent=`Editar convenio ${c.anio}`;anioConvenio.textContent=c.anio;
     convenioArreador.innerHTML=opcionesArreadores(c.id_arreador);convenioEscuela.innerHTML=opcionesEscuelas(c.id_escuela);
     montoHombre.value=formatearMiles(c.monto_total_hombre);montoMujer.value=formatearMiles(c.monto_total_mujer);comisionArreador.value=formatearMiles(c.comision_arreador);montoClinica.value=formatearMiles(c.monto_clinica);ordenInicio.value=Number(c.orden_inicio)||1;
     mensajeConvenio.textContent='';modalConvenio.showModal();
 }
 async function estadoConvenio(id,activo){
-    if(!confirm(`¿${activo?'Activar':'Desactivar'} este convenio?`))return;
-    try{await Salus.json('backend/postulantesFinanzasDAO.php?q=estado_convenio',{method:'POST',body:Salus.form({id_arreador_escuela:id,activo})});await recargarFinanzas();}
+    const c=finanzas.convenios.find(item=>Number(item.id_arreador_escuela)===Number(id));if(!c)return;
+    const nombre=`${c.escuela} · ${c.arreador} · ${c.anio}`;
+    if(!confirm(activo?`¿Reabrir el convenio ${nombre}? Volverá a recibir postulantes.`
+        :`¿Finalizar el convenio ${nombre}? No recibirá más postulantes. Los que tengan saldo se podrán seguir cobrando.`))return;
+    try{await Salus.json('backend/postulantesFinanzasDAO.php?q=estado_convenio',{method:'POST',body:Salus.form({id_arreador_escuela:id,activo})});Salus.toast(activo?'Convenio reabierto.':`Convenio finalizado. Queda en el filtro del año ${c.anio}.`);await recargarFinanzas();}
     catch(error){Salus.toast(error.message,'error');}
 }
 if(puedeEditarArreadores){
@@ -212,7 +215,7 @@ if(puedeEditarArreadores){
         if(comision>hombres||comision>mujeres){mensajeConvenio.textContent='La comisión no puede superar el cobro de hombres ni el de mujeres.';return;}
         try{
             await Salus.json('backend/postulantesFinanzasDAO.php?q=guardar_convenio',{method:'POST',body:new FormData(formConvenio)});
-            modalConvenio.close();Salus.toast('Convenio anual guardado.');await recargarFinanzas();
+            modalConvenio.close();Salus.toast('Convenio guardado.');await recargarFinanzas();
         }catch(error){mensajeConvenio.textContent=error.message;}
     });
 }

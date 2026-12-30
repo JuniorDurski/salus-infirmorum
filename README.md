@@ -95,6 +95,13 @@ los postulantes. La migración `V70` permite cobros
 en 0 y agrega a cada escuela sin convenio PARTICULAR uno del año en curso, con
 orden de inicio 100 e importes en 0 para completar desde la pantalla.
 
+Un convenio sigue vigente, aunque cambie el año, hasta que se lo finaliza en
+`arreadores.php`. Mientras tanto se puede usar para registrar postulantes; si conviven
+el del año anterior y el nuevo, la lista muestra el año de cada uno. Finalizado no recibe
+postulantes ni se puede editar, pero los saldos pendientes se siguen cobrando y se puede
+reabrir. No puede haber dos convenios del mismo arreador, escuela y año. Un postulante
+puede volver a registrarse otro año en un convenio distinto.
+
 La escuela y el convenio de cobro se conservan en el navegador hasta borrar la
 selección. Después de guardar o localizar un postulante se pueden preparar uno
 o varios medios de pago; la asignación y todos los pagos se registran juntos en

@@ -230,6 +230,10 @@ comisión y el importe que queda para la clínica se cargan manualmente. La
 pantalla `postulantes.php` conserva solamente la lista de postulantes,
 asignaciones, pagos y saldos; `pacientes.php` permanece independiente.
 
+`postulantes_arreador_escuela.activo` indica si el convenio está vigente (1) o
+finalizado (0); el año no limita su uso. `uk_postulantes_arreador_escuela_anio`
+impide repetir arreador, escuela y año.
+
 El alta financiera se procesa de forma atómica: primero se valida el convenio y
 el saldo, luego se crea o actualiza `postulantes_arreador_postulante` y finalmente
 se insertan todos los registros de `postulantes_pago`. Si falla cualquier método

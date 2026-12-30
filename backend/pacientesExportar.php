@@ -59,6 +59,7 @@ if (!$esPostulantes) {
 /* ===========================
    DATOS DE POSTULANTES
 =========================== */
+$idConvenio = (int) ($_POST['id_convenio'] ?? 0);
 $placeholders = implode(',', array_fill(0, count($ids), '?'));
 $sql = 'SELECT p.id_paciente,
                ' . sqlCodigoManualPaciente('p') . ' AS codigo_manual,
@@ -80,7 +81,7 @@ $sql = 'SELECT p.id_paciente,
           LEFT JOIN escuelas e ON e.id_escuela = ' . sqlIdEscuelaPaciente('p') . '
           LEFT JOIN (
               -- Saldo igual que en postulantes.php: tarifa según sexo menos lo pagado, nunca negativo.
-              SELECT ap.id_paciente, ap.id_arreador_escuela, ae.comision_arreador, ae.monto_clinica,
+              SELECT ap.id_arreador_postulante, ap.id_arreador_escuela, ae.comision_arreador, ae.monto_clinica,
                      GREATEST(
                          CASE WHEN pa.es_femenino = 1
                               THEN ae.monto_total_mujer ELSE ae.monto_total_hombre END
@@ -92,9 +93,15 @@ $sql = 'SELECT p.id_paciente,
               INNER JOIN pacientes pa ON pa.id_paciente = ap.id_paciente
               INNER JOIN postulantes_arreador_escuela ae
                       ON ae.id_arreador_escuela = ap.id_arreador_escuela
-                     AND ae.anio = YEAR(CURDATE())
-              WHERE ap.activo = 1
-          ) finanzas ON finanzas.id_paciente = p.id_paciente
+          ) finanzas ON finanzas.id_arreador_postulante = (
+              -- Un registro por postulante: el del convenio elegido en pantalla o, si no, el último.
+              SELECT ap_ult.id_arreador_postulante
+              FROM postulantes_arreador_postulante ap_ult
+              WHERE ap_ult.id_paciente = p.id_paciente AND ap_ult.activo = 1
+              ORDER BY ap_ult.id_arreador_escuela = ' . $idConvenio . ' DESC,
+                       ap_ult.derivado_en DESC, ap_ult.id_arreador_postulante DESC
+              LIMIT 1
+          )
          WHERE p.id_paciente IN (' . $placeholders . ')';
 $stmt = $conexion->prepare($sql);
 $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
@@ -172,7 +179,6 @@ $tituloReporte = $titulosReporte[$reporte];
 
 // Convenio: el elegido en pantalla o, si toda la lista es de un mismo convenio, ese.
 $convenioDatos = null;
-$idConvenio = (int) ($_POST['id_convenio'] ?? 0);
 if ($idConvenio <= 0 && count($conveniosReporte) === 1) {
     $idConvenio = (int) array_key_first($conveniosReporte);
 }

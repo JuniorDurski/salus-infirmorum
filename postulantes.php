@@ -195,7 +195,8 @@ let cobro = null; // {paciente, convenio, tarifa, pagado, saldo}
 const storageEscuela = 'salus.postulantes.escuela_cobro';
 const storageConvenio = 'salus.postulantes.convenio_cobro';
 const storagePagoAbierto = 'salus.postulantes.pago_abierto';
-const claveBorrador = id => `salus.postulantes.borrador_pago.${Number(id)}`;
+// Cada registro tiene su borrador; sin registro (alta nueva), el del paciente.
+const claveBorrador = (id,idAsignacion) => `salus.postulantes.borrador_pago.${Number(id)}${idAsignacion?`.${Number(idAsignacion)}`:''}`;
 const almacen = {
     get(k){try{return localStorage.getItem(k);}catch(e){return null;}},
     set(k,v){try{localStorage.setItem(k,v);}catch(e){}},
@@ -256,7 +257,7 @@ function cargarConveniosContexto(idSeleccionado=''){
     const disponibles=conveniosDeEscuela(selectorEscuelaCobro.value);
     selectorConvenioCobro.disabled=!selectorEscuelaCobro.value;
     selectorConvenioCobro.innerHTML=(selectorEscuelaCobro.value?'<option value="">Seleccione un convenio</option>':'<option value="">Seleccione primero una escuela</option>')
-        +disponibles.map(c=>`<option value="${Number(c.id_arreador_escuela)}" data-corto="${Salus.escape(c.arreador).replace(/"/g,'&quot;')}">${Salus.escape(c.arreador)} · H ${dinero(c.monto_total_hombre)} · M ${dinero(c.monto_total_mujer)}</option>`).join('');
+        +disponibles.map(c=>`<option value="${Number(c.id_arreador_escuela)}" data-corto="${Salus.escape(c.arreador).replace(/"/g,'&quot;')} ${Number(c.anio)}">${Salus.escape(c.arreador)} · ${Number(c.anio)} · H ${dinero(c.monto_total_hombre)} · M ${dinero(c.monto_total_mujer)}</option>`).join('');
     if(disponibles.some(c=>String(c.id_arreador_escuela)===String(idSeleccionado)))selectorConvenioCobro.value=String(idSeleccionado);
     else if(disponibles.length===1)selectorConvenioCobro.value=String(disponibles[0].id_arreador_escuela);
     guardarContexto();
@@ -278,7 +279,14 @@ function borrarContexto(){
 }
 
 /* ---------- Tabla: postulantes registrados (postulantes_arreador_postulante) ---------- */
+// Un postulante puede tener registros de varios años: este es el último.
 function asignacionDe(idPaciente){return (finanzas.asignaciones||[]).find(a=>Number(a.id_paciente)===Number(idPaciente));}
+// Registro que impide otro nuevo: uno de este año o uno en el convenio elegido.
+function registroQueImpideOtro(idPaciente){
+    const anio=Number(finanzas.anio);
+    return (finanzas.asignaciones||[]).find(a=>Number(a.id_paciente)===Number(idPaciente)
+        &&(Number(a.anio)===anio||Number(String(a.fecha_registro).slice(0,4))===anio||String(a.id_arreador_escuela)===selectorConvenioCobro.value));
+}
 function tarifaPara(p,convenio){return Number(p.es_femenino)?Number(convenio.monto_total_mujer):Number(convenio.monto_total_hombre);}
 function renderTabla(){
     const termino=(filtroPacientes.value||'').trim().toLowerCase();
@@ -286,7 +294,7 @@ function renderTabla(){
     const idEscuela=selectorEscuelaCobro.value;
     const convenio=convenioContexto(); // null si no hay convenio elegido (o sin permiso de edición)
     const escuela=escuelaContexto();
-    tituloEscuela.textContent=(escuela?`${escuela.nombre} · ${finanzas.anio}`:`Todas las escuelas · ${finanzas.anio}`)+(convenio?` · ${convenio.arreador}`:'');
+    tituloEscuela.textContent=(escuela?escuela.nombre:'Todas las escuelas')+(convenio?` · ${convenio.arreador} · ${convenio.anio}`:'');
     filtrosPagina.pintar();
     const porId=new Map(pacientes.map(p=>[Number(p.id_paciente),p]));
     // La fecha de la tabla es la del registro en postulantes, no la del alta del paciente.
@@ -303,12 +311,14 @@ function renderTabla(){
         sumaTotal+=total;sumaPagado+=pagado;sumaSaldo+=saldo;
         const estado=saldo<=0?'<span class="badge badge-success">Pagado</span>'
             :pagado>0?'<span class="badge badge-warn">Parcial</span>':'<span class="badge badge-muted">Pendiente</span>';
-        const borrador=puedeEditarPacientes&&almacen.get(claveBorrador(p.id_paciente))?' <span class="badge badge-warn">Borrador</span>':'';
+        const borrador=puedeEditarPacientes&&almacen.get(claveBorrador(p.id_paciente,a.id_arreador_postulante))?' <span class="badge badge-warn">Borrador</span>':'';
         const notas=Number(a.observaciones)>0?` <span class="badge badge-muted" title="Observaciones">${Number(a.observaciones)} obs.</span>`:'';
-        const codigo=p.codigo?` · Cód. ${Salus.escape(p.codigo)}`:'';
+        const codigo=a.codigo?` · Cód. ${Salus.escape(a.codigo)}`:'';
+        const orden=a.orden?String(a.orden).padStart(3,'0'):p.orden_dia;
+        const convenioFila=(idEscuela?'':' · '+Salus.escape(a.escuela))+(Number(a.anio)===Number(finanzas.anio)?'':` · Convenio ${Number(a.anio)}`)+(Number(a.convenio_activo)?'':' (finalizado)');
         const acciones=`<button type="button" class="btn-small btn-secondary" aria-haspopup="menu" onclick="abrirMenuAcciones(event,${Number(p.id_paciente)},${Number(a.id_arreador_postulante)},${saldo>0?1:0})">Acciones ▾</button>`;
         return `<tr>
-            <td><strong>${Salus.escape(p.orden_dia)} · ${Salus.escape(p.nombre)}</strong><br><small>ID ${Number(p.id_paciente)}${codigo} · ${Salus.escape(Salus.cedula(p.ci))} · ${Salus.escape(p.sexo)} · ${fechaHora(a.fecha_registro)}${idEscuela?'':' · '+Salus.escape(a.escuela)}</small><br>${estado}${borrador}${notas}</td>
+            <td><strong>${Salus.escape(orden)} · ${Salus.escape(p.nombre)}</strong><br><small>ID ${Number(p.id_paciente)}${codigo} · ${Salus.escape(Salus.cedula(p.ci))} · ${Salus.escape(p.sexo)} · ${fechaHora(a.fecha_registro)}${convenioFila}</small><br>${estado}${borrador}${notas}</td>
             <td class="finance-money">${dinero(total)}</td>
             <td class="finance-money">${dinero(pagado)}</td>
             <td class="finance-money"><strong class="${saldo<=0?'estado-activo':''}">${dinero(saldo)}</strong></td>
@@ -326,9 +336,9 @@ function cerrarMenuAcciones(){menuAcciones.hidden=true;}
 function abrirMenuAcciones(event,idPaciente,idAsignacion,conSaldo){
     event.stopPropagation();
     const boton=event.currentTarget;
-    if(!menuAcciones.hidden&&menuAcciones.dataset.origen===String(idPaciente)){cerrarMenuAcciones();return;}
+    if(!menuAcciones.hidden&&menuAcciones.dataset.origen===String(idAsignacion)){cerrarMenuAcciones();return;}
     const opciones=[
-        puedeEditarPacientes||idAsignacion?['Gestion de Pagos',()=>abrirPagos(idPaciente),'']:null,
+        puedeEditarPacientes||idAsignacion?['Gestion de Pagos',()=>abrirPagos(idPaciente,{idAsignacion}),'']:null,
         idAsignacion?['Observaciones',()=>abrirObservacionesRegistro(idAsignacion),'']:null,
         puedeEditarPacientes&&idAsignacion?['Asignar Rh y Cod',()=>abrirRhCodigo(idAsignacion),'']:null,
         puedeEditarPacientes&&idAsignacion?['Cambiar fecha / convenio',()=>abrirReasignar(idAsignacion),'']:null,
@@ -341,7 +351,7 @@ function abrirMenuAcciones(event,idPaciente,idAsignacion,conSaldo){
         item.addEventListener('click',()=>{cerrarMenuAcciones();accion();});
         menuAcciones.appendChild(item);
     });
-    menuAcciones.dataset.origen=String(idPaciente);menuAcciones.hidden=false;
+    menuAcciones.dataset.origen=String(idAsignacion);menuAcciones.hidden=false;
     // Se ubica debajo del botón; si no entra, arriba.
     const caja=boton.getBoundingClientRect(),alto=menuAcciones.offsetHeight,ancho=menuAcciones.offsetWidth;
     const arriba=caja.bottom+alto+8>window.innerHeight?caja.top-alto-4:caja.bottom+4;
@@ -386,7 +396,7 @@ if(puedeEditarPacientes)formRhCodigo.addEventListener('submit',async event=>{
 /* ---------- Cambiar fecha del estudio, convenio y/o arreador del registro ---------- */
 let reasignacion=null; // {a, p}
 function conveniosReasignables(a){
-    // Convenios activos del año, más el que el registro ya tiene aunque esté inactivo.
+    // Convenios vigentes, más el que el registro ya tiene aunque esté finalizado.
     return (finanzas.convenios||[]).filter(c=>Number(c.activo)||Number(c.id_arreador_escuela)===Number(a.id_arreador_escuela));
 }
 function abrirReasignar(idAsignacion){
@@ -395,7 +405,7 @@ function abrirReasignar(idAsignacion){
     if(!a||!p)return;
     reasignacion={a,p};
     tituloReasignar.textContent=Salus.ordenNombre(p);
-    actualReasignar.innerHTML=`Actual: <strong>${fechaHora(a.fecha_registro)}</strong> · <strong>${Salus.escape(a.escuela)}</strong> · <strong>${Salus.escape(a.arreador)}</strong> · Tarifa ${dinero(a.monto_total)} · Pagado ${dinero(a.pagado)}`;
+    actualReasignar.innerHTML=`Actual: <strong>${fechaHora(a.fecha_registro)}</strong> · <strong>${Salus.escape(a.escuela)}</strong> · <strong>${Salus.escape(a.arreador)} · ${Number(a.anio)}</strong> · Tarifa ${dinero(a.monto_total)} · Pagado ${dinero(a.pagado)}`;
     const porEscuela=new Map();
     conveniosReasignables(a).forEach(c=>porEscuela.set(Number(c.id_escuela),c.escuela));
     reasignarEscuela.innerHTML=[...porEscuela].sort((x,y)=>String(x[1]).localeCompare(String(y[1]))).map(([id,nombre])=>`<option value="${id}">${Salus.escape(nombre)}</option>`).join('');
@@ -410,7 +420,7 @@ function cargarArreadoresReasignar(idConvenio=''){
     const {a}=reasignacion;
     const opciones=conveniosReasignables(a).filter(c=>Number(c.id_escuela)===Number(reasignarEscuela.value))
         .sort((x,y)=>String(x.arreador).localeCompare(String(y.arreador)));
-    reasignarArreador.innerHTML=opciones.length?opciones.map(c=>`<option value="${Number(c.id_arreador_escuela)}">${Salus.escape(c.arreador)}${Number(c.activo)?'':' (inactivo)'}</option>`).join('')
+    reasignarArreador.innerHTML=opciones.length?opciones.map(c=>`<option value="${Number(c.id_arreador_escuela)}">${Salus.escape(c.arreador)} · ${Number(c.anio)}${Number(c.activo)?'':' (finalizado)'}</option>`).join('')
         :'<option value="">Sin convenios para esta escuela</option>';
     if(opciones.some(c=>String(c.id_arreador_escuela)===String(idConvenio)))reasignarArreador.value=String(idConvenio);
     resumenReasignacion();
@@ -422,7 +432,7 @@ function resumenReasignacion(){
     const cambios=[];
     if(reasignarFecha.value&&reasignarFecha.value!==a.fecha_registro)cambios.push(`fecha ${fechaHora(a.fecha_registro)} → <strong>${fechaHora(reasignarFecha.value)}</strong>`);
     const cambiaConvenio=convenio&&Number(convenio.id_arreador_escuela)!==Number(a.id_arreador_escuela);
-    if(cambiaConvenio)cambios.push(`convenio → <strong>${Salus.escape(convenio.escuela)} · ${Salus.escape(convenio.arreador)}</strong>`);
+    if(cambiaConvenio)cambios.push(`convenio → <strong>${Salus.escape(convenio.escuela)} · ${Salus.escape(convenio.arreador)} · ${Number(convenio.anio)}</strong>`);
     let texto=cambios.length?`Cambios: ${cambios.join(' · ')}.`:'Sin cambios todavía.';
     let aviso='';
     mensajeReasignar.textContent='';
@@ -494,19 +504,20 @@ async function guardarObservacionRegistro(){
 
 /* ---------- Modal único de pagos: historial, edición y nuevos pagos ---------- */
 // Sin registro previo usa el convenio de la barra superior; con registro, el suyo.
+// opciones: idAsignacion abre ese registro (si no, el último); nuevo registra otra vez a quien solo tiene registros de años anteriores.
 let historialPagos=null; // {idAsignacion, pagos}
 function abrirPagos(idPaciente,opciones={}){
     const p=pacientes.find(item=>Number(item.id_paciente)===Number(idPaciente));if(!p)return;
-    const a=asignacionDe(p.id_paciente);
+    const a=opciones.nuevo?null:(finanzas.asignaciones||[]).find(x=>Number(x.id_arreador_postulante)===Number(opciones.idAsignacion))||asignacionDe(p.id_paciente);
     const convenio=a?(finanzas.convenios||[]).find(c=>Number(c.id_arreador_escuela)===Number(a.id_arreador_escuela)):convenioContexto();
     if(!convenio){Salus.toast('Seleccione la escuela y el convenio en la barra superior.','warn');filtrosPagina.abrir();selectorEscuelaCobro.focus();return;}
     const tarifa=tarifaPara(p,convenio),pagado=Number(a?.pagado||0),saldo=Math.max(0,tarifa-pagado);
-    let borrador=null;try{borrador=JSON.parse(almacen.get(claveBorrador(p.id_paciente))||'null');}catch(e){}
+    let borrador=null;try{borrador=JSON.parse(almacen.get(claveBorrador(p.id_paciente,a?.id_arreador_postulante))||'null');}catch(e){}
     // Sin registro, el código del formulario viaja con el cobro que crea el registro.
     const codigoRegistro=a?'':String(opciones.codigo??borrador?.codigo??'').trim();
     cobro={paciente:p,convenio,tarifa,pagado,saldo,registrado:Boolean(a),idAsignacion:a?Number(a.id_arreador_postulante):null,codigo:codigoRegistro};
     tituloPagos.textContent=Salus.ordenNombre(p);
-    resumenCobro.textContent=`${a?'':'Registro nuevo · '}${codigoRegistro?`Código ${codigoRegistro} · `:''}${convenio.escuela} · ${convenio.arreador} · ${Number(p.es_femenino)?'Tarifa mujer':'Tarifa hombre'}`;
+    resumenCobro.textContent=`${a?'':'Registro nuevo · '}${codigoRegistro?`Código ${codigoRegistro} · `:''}${convenio.escuela} · ${convenio.arreador} · ${convenio.anio} · ${Number(p.es_femenino)?'Tarifa mujer':'Tarifa hombre'}`;
     cobroPostulante.textContent=`CI ${Salus.cedula(p.ci)}`;
     cobroTarifa.textContent=dinero(tarifa);cobroPagado.textContent=dinero(pagado);cobroSaldoInicial.textContent=dinero(saldo);
     cobroSaldoInicial.classList.toggle('estado-activo',saldo<=0);
@@ -515,7 +526,7 @@ function abrirPagos(idPaciente,opciones={}){
         mensajeCobro.textContent='';filasPago.innerHTML='';
         const filas=Array.isArray(borrador?.filas)&&borrador.filas.length?borrador.filas:[{}];
         filas.forEach(f=>agregarFilaPago(f));
-        almacen.set(storagePagoAbierto,String(p.id_paciente));
+        almacen.set(storagePagoAbierto,JSON.stringify({id:Number(p.id_paciente),idAsignacion:cobro.idAsignacion,nuevo:Boolean(opciones.nuevo)}));
     }
     if(!modalPagos.open)modalPagos.showModal();
 }
@@ -560,8 +571,8 @@ function cambioEnCobro(){
     const conPago=filasConPago().length>0;
     btnConfirmarCobro.textContent=conPago||cobro.registrado?'Confirmar pagos':'Registrar sin pago';
     const filas=leerFilasPago().map(({metodo,montoTexto,observacion})=>({metodo,monto:montoTexto,observacion}));
-    if(conPago||cobro.codigo)almacen.set(claveBorrador(cobro.paciente.id_paciente),JSON.stringify({filas,codigo:cobro.codigo}));
-    else almacen.del(claveBorrador(cobro.paciente.id_paciente));
+    if(conPago||cobro.codigo)almacen.set(claveBorrador(cobro.paciente.id_paciente,cobro.idAsignacion),JSON.stringify({filas,codigo:cobro.codigo}));
+    else almacen.del(claveBorrador(cobro.paciente.id_paciente,cobro.idAsignacion));
 }
 function validarMetodosRepetidos(){
     const vistos=new Set();let repetido=false;
@@ -571,7 +582,7 @@ function validarMetodosRepetidos(){
 function cerrarPagos(){almacen.del(storagePagoAbierto);if(modalPagos.open)modalPagos.close();cobro=null;historialPagos=null;renderTabla();}
 function descartarBorrador(){
     if(!cobro||!confirm('¿Descartar lo cargado en este cobro?'))return;
-    almacen.del(claveBorrador(cobro.paciente.id_paciente));cerrarPagos();
+    almacen.del(claveBorrador(cobro.paciente.id_paciente,cobro.idAsignacion));cerrarPagos();
 }
 const columnasHistorial=puedeEditarPacientes?6:5;
 async function cargarHistorialPagos(){
@@ -630,7 +641,7 @@ function editarPagoEnLinea(idPago){
                 id_pago:idPago,id_metodo_pago:form.querySelector('.editar-metodo').value,
                 monto:String(numeroMonto(monto.value)),observacion:form.querySelector('.editar-observacion').value.trim()})});
             Salus.toast(`Pago actualizado. Saldo: ${dinero(r.saldo)}.`);
-            await cargarFinanzas();if(cobro)abrirPagos(cobro.paciente.id_paciente);
+            await cargarFinanzas();if(cobro)abrirPagos(cobro.paciente.id_paciente,{idAsignacion:cobro.idAsignacion});
         }catch(error){mensaje.textContent=error.message;boton.disabled=false;}
     });
     monto.focus();
@@ -656,7 +667,7 @@ function exportarLista(formato){
     const escuela=escuelaContexto();
     if(escuela) filtros.push('escuela '+escuela.nombre);
     const convenio=convenioContexto();
-    if(convenio) filtros.push('convenio '+convenio.arreador);
+    if(convenio) filtros.push('convenio '+convenio.arreador+' '+convenio.anio);
     if(filtroPacientes.value.trim()) filtros.push('búsqueda "'+filtroPacientes.value.trim()+'"');
     if(filtroFecha.value) filtros.push('fecha de registro '+filtroFecha.value.split('-').reverse().join('/'));
     const form=document.createElement('form');
@@ -680,9 +691,10 @@ async function buscarCedula(){
         if(r.fuente==='sistema'){
             if(r.activo&&pacientes.some(p=>Number(p.id_paciente)===r.id_paciente)){
                 editar(r.id_paciente);
-                const a=asignacionDe(r.id_paciente);
-                if(a){Salus.toast(`Ya está registrado en postulantes desde el ${fechaHora(a.fecha_registro)} (${a.escuela} · ${a.arreador}). Use “Pagar” en la tabla para cobrar el saldo.`,'warn');return;}
-                abrirPagos(r.id_paciente);
+                const a=registroQueImpideOtro(r.id_paciente);
+                if(a){Salus.toast(`Ya está registrado en postulantes desde el ${fechaHora(a.fecha_registro)} (${a.escuela} · ${a.arreador} · ${a.anio}). Use “Pagar” en la tabla para cobrar el saldo.`,'warn');return;}
+                // Con registros solo de años anteriores se lo registra de nuevo en el convenio elegido.
+                abrirPagos(r.id_paciente,{nuevo:true});
             }else if(r.activo){
                 // Su registro en postulantes fue desactivado: se puede registrar de nuevo.
                 // Al guardar, el backend reutiliza el mismo paciente.
@@ -767,7 +779,7 @@ if (puedeEditarPacientes) {
         const boton=document.querySelector('button[form="formCobro"]');boton.disabled=true;
         try{
             const resultado=await Salus.json('backend/postulantesFinanzasDAO.php?q=registrar_cobro',{method:'POST',body:cuerpo});
-            almacen.del(claveBorrador(cobro.paciente.id_paciente));
+            almacen.del(claveBorrador(cobro.paciente.id_paciente,cobro.idAsignacion));
             Salus.toast(pagos.length?`Pagos registrados. Saldo: ${dinero(resultado.saldo)}.`:`Postulante registrado. Saldo: ${dinero(resultado.saldo)}.`);
             cerrarPagos();await Promise.all([cargar(),cargarFinanzas()]);
         }catch(error){mensajeCobro.textContent=error.message;}
@@ -779,8 +791,8 @@ if (puedeEditarPacientes) {
         filtroFecha.defaultValue=filtroFecha.value=hoyAplicacion;
         await cargarCatalogos();await cargarFinanzas();restaurarContexto();await cargar();
         // Si la página se recargó con el modal abierto, se vuelve a abrir con su borrador.
-        const abierto=puedeEditarPacientes?almacen.get(storagePagoAbierto):null;
-        if(abierto&&pacientes.some(p=>Number(p.id_paciente)===Number(abierto)))abrirPagos(abierto);
+        let abierto=null;try{abierto=puedeEditarPacientes?JSON.parse(almacen.get(storagePagoAbierto)||'null'):null;}catch(e){}
+        if(abierto?.id&&pacientes.some(p=>Number(p.id_paciente)===Number(abierto.id)))abrirPagos(abierto.id,abierto);
     }catch(error){Salus.toast(error.message,'error');}
 })();
 </script>

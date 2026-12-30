@@ -78,30 +78,19 @@ function resumenFinanciero(mysqli $db): void
          ORDER BY a.activo DESC, a.nombre'
     )->fetch_all(MYSQLI_ASSOC);
 
-    $stmt = $db->prepare(
-        'SELECT ae.id_arreador_escuela, ae.id_arreador, ae.id_escuela, ae.anio, ae.orden_inicio,
-                ae.monto_total_hombre, ae.monto_total_mujer,
-                ae.comision_arreador, ae.monto_clinica, ae.activo,
-                a.nombre AS arreador, e.nombre AS escuela
-         FROM postulantes_arreador_escuela ae
-         INNER JOIN postulantes_arreadores a ON a.id_arreador = ae.id_arreador
-         INNER JOIN escuelas e ON e.id_escuela = ae.id_escuela
-         WHERE ae.anio = ?
-         ORDER BY ae.activo DESC, e.nombre, a.nombre'
-    );
-    $stmt->bind_param('i', $anio);
-    $stmt->execute();
-    $convenios = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $convenios = listarConvenios($db);
 
+    // Se listan los registros de convenios vigentes (de cualquier año), los del año en curso
+    // y los que todavía deben, aunque su convenio ya esté finalizado.
     $stmt = $db->prepare(
         'SELECT ap.id_arreador_postulante, ap.id_paciente, ae.id_arreador,
-                ap.id_arreador_escuela, ap.derivado_en,
+                ap.id_arreador_escuela, ap.derivado_en, ap.orden, ap.codigo,
                 COALESCE(JSON_LENGTH(ap.observacion), 0) AS observaciones,
                 p.nombre AS postulante, p.documento, ae.id_escuela,
                 ae.id_escuela AS id_escuela_convenio,
                 DATE(ap.derivado_en) AS fecha_registro,
                 a.nombre AS arreador, e.nombre AS escuela,
-                ae.anio, p.es_femenino,
+                ae.anio, ae.activo AS convenio_activo, p.es_femenino,
                 CASE WHEN p.es_femenino = 1
                      THEN ae.monto_total_mujer ELSE ae.monto_total_hombre END AS monto_total,
                 ae.comision_arreador, ae.monto_clinica,
@@ -120,15 +109,16 @@ function resumenFinanciero(mysqli $db): void
          INNER JOIN escuelas e ON e.id_escuela = ae.id_escuela
          LEFT JOIN postulantes_pago pg
                 ON pg.id_arreador_postulante = ap.id_arreador_postulante
-         WHERE ae.anio = ? AND p.activo = 1 AND ap.activo = 1
+         WHERE p.activo = 1 AND ap.activo = 1
          GROUP BY ap.id_arreador_postulante, ap.id_paciente, ae.id_arreador,
-                  ap.id_arreador_escuela, ap.derivado_en, ap.observacion,
+                  ap.id_arreador_escuela, ap.derivado_en, ap.orden, ap.codigo, ap.observacion,
                   p.nombre, p.documento, a.nombre, e.nombre,
-                  ae.id_escuela, ae.anio, p.es_femenino, ae.monto_total_hombre,
+                  ae.id_escuela, ae.anio, ae.activo, p.es_femenino, ae.monto_total_hombre,
                   ae.monto_total_mujer, ae.comision_arreador, ae.monto_clinica
-         ORDER BY p.nombre'
+         HAVING convenio_activo = 1 OR anio = ? OR YEAR(derivado_en) = ? OR saldo > 0
+         ORDER BY p.nombre, ap.derivado_en DESC, ap.id_arreador_postulante DESC'
     );
-    $stmt->bind_param('i', $anio);
+    $stmt->bind_param('ii', $anio, $anio);
     $stmt->execute();
     $asignaciones = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
@@ -171,6 +161,21 @@ function listarPagos(mysqli $db): void
     responderJson(['status' => 'ok', 'pagos' => $stmt->get_result()->fetch_all(MYSQLI_ASSOC)]);
 }
 
+/** Convenios de todos los años. activo = 1: vigente; 0: finalizado. */
+function listarConvenios(mysqli $db): array
+{
+    return $db->query(
+        'SELECT ae.id_arreador_escuela, ae.id_arreador, ae.id_escuela, ae.anio, ae.orden_inicio,
+                ae.monto_total_hombre, ae.monto_total_mujer,
+                ae.comision_arreador, ae.monto_clinica, ae.activo,
+                a.nombre AS arreador, e.nombre AS escuela
+         FROM postulantes_arreador_escuela ae
+         INNER JOIN postulantes_arreadores a ON a.id_arreador = ae.id_arreador
+         INNER JOIN escuelas e ON e.id_escuela = ae.id_escuela
+         ORDER BY ae.anio DESC, ae.activo DESC, e.nombre, a.nombre'
+    )->fetch_all(MYSQLI_ASSOC);
+}
+
 function configuracionFinanciera(mysqli $db): void
 {
     $anio = anioActualDb($db);
@@ -181,16 +186,7 @@ function configuracionFinanciera(mysqli $db): void
          LEFT JOIN paises p ON p.id_pais = a.id_pais
          ORDER BY a.activo DESC, a.nombre'
     )->fetch_all(MYSQLI_ASSOC);
-    $convenios = $db->query(
-        'SELECT ae.id_arreador_escuela, ae.id_arreador, ae.id_escuela, ae.anio, ae.orden_inicio,
-                ae.monto_total_hombre, ae.monto_total_mujer,
-                ae.comision_arreador, ae.monto_clinica, ae.activo,
-                a.nombre AS arreador, e.nombre AS escuela
-         FROM postulantes_arreador_escuela ae
-         INNER JOIN postulantes_arreadores a ON a.id_arreador = ae.id_arreador
-         INNER JOIN escuelas e ON e.id_escuela = ae.id_escuela
-         ORDER BY ae.anio DESC, ae.activo DESC, e.nombre, a.nombre'
-    )->fetch_all(MYSQLI_ASSOC);
+    $convenios = listarConvenios($db);
 
     responderJson([
         'status' => 'ok',
@@ -271,7 +267,7 @@ function guardarConvenio(mysqli $db): void
     $cambiaOrden = true;
     if ($id > 0) {
         $stmt = $db->prepare(
-            'SELECT ae.id_arreador, ae.id_escuela, ae.orden_inicio,
+            'SELECT ae.id_arreador, ae.id_escuela, ae.anio, ae.activo, ae.orden_inicio,
                     ae.monto_total_hombre, ae.monto_total_mujer,
                     COUNT(DISTINCT ap.id_arreador_postulante) AS asignaciones,
                     COUNT(pg.id_pago) AS pagos
@@ -281,7 +277,7 @@ function guardarConvenio(mysqli $db): void
              LEFT JOIN postulantes_pago pg
                     ON pg.id_arreador_postulante = ap.id_arreador_postulante
              WHERE ae.id_arreador_escuela = ?
-             GROUP BY ae.id_arreador_escuela, ae.id_arreador, ae.id_escuela, ae.orden_inicio,
+             GROUP BY ae.id_arreador_escuela, ae.id_arreador, ae.id_escuela, ae.anio, ae.activo, ae.orden_inicio,
                       ae.monto_total_hombre, ae.monto_total_mujer'
         );
         $stmt->bind_param('i', $id);
@@ -290,6 +286,10 @@ function guardarConvenio(mysqli $db): void
         if ($actual === null) {
             errorFinanzas('No se encontró el convenio.');
         }
+        if ((int) $actual['activo'] !== 1) {
+            errorFinanzas('El convenio está finalizado. Reábralo para poder editarlo.');
+        }
+        $anio = (int) $actual['anio']; // Al editar conserva su año.
         $cambiaCobro = montoCentavos($actual['monto_total_hombre']) !== montoCentavos($totalHombre)
             || montoCentavos($actual['monto_total_mujer']) !== montoCentavos($totalMujer);
         // El cobro define el saldo de los postulantes: con pagos registrados queda fijo.
@@ -301,20 +301,22 @@ function guardarConvenio(mysqli $db): void
             && ((int) $actual['id_arreador'] !== $idArreador || (int) $actual['id_escuela'] !== $idEscuela)) {
             errorFinanzas('Un convenio con postulantes asignados no puede cambiar de arreador ni de escuela.');
         }
+        exigirConvenioUnico($db, $idArreador, $idEscuela, $anio, $id);
         $cambiaOrden = (int) $actual['orden_inicio'] !== $ordenInicio && (int) $actual['asignaciones'] > 0;
         $stmt = $db->prepare(
             'UPDATE postulantes_arreador_escuela
              SET id_arreador = ?, id_escuela = ?, orden_inicio = ?, monto_total_hombre = ?,
                  monto_total_mujer = ?, comision_arreador = ?, monto_clinica = ?
-             WHERE id_arreador_escuela = ? AND anio = ?'
+             WHERE id_arreador_escuela = ?'
         );
         $stmt->bind_param(
-            'iiissssii',
+            'iiissssi',
             $idArreador, $idEscuela, $ordenInicio, $totalHombre, $totalMujer,
-            $comision, $clinica, $id, $anio
+            $comision, $clinica, $id
         );
     } else {
         $cambiaOrden = false;
+        exigirConvenioUnico($db, $idArreador, $idEscuela, $anio);
         $stmt = $db->prepare(
             'INSERT INTO postulantes_arreador_escuela
                 (id_arreador, id_escuela, anio, orden_inicio, monto_total_hombre,
@@ -335,16 +337,35 @@ function guardarConvenio(mysqli $db): void
     responderJson(['status' => 'ok']);
 }
 
+/** Un solo convenio por arreador, escuela y año, aunque esté finalizado (lo respalda un índice único). */
+function exigirConvenioUnico(mysqli $db, int $idArreador, int $idEscuela, int $anio, int $idPropio = 0): void
+{
+    $stmt = $db->prepare(
+        'SELECT ae.activo, a.nombre AS arreador, e.nombre AS escuela
+         FROM postulantes_arreador_escuela ae
+         INNER JOIN postulantes_arreadores a ON a.id_arreador = ae.id_arreador
+         INNER JOIN escuelas e ON e.id_escuela = ae.id_escuela
+         WHERE ae.id_arreador = ? AND ae.id_escuela = ? AND ae.anio = ? AND ae.id_arreador_escuela <> ?'
+    );
+    $stmt->bind_param('iiii', $idArreador, $idEscuela, $anio, $idPropio);
+    $stmt->execute();
+    $existente = $stmt->get_result()->fetch_assoc();
+    if ($existente !== null) {
+        errorFinanzas("Ya existe un convenio {$anio} de {$existente['arreador']} con {$existente['escuela']}. "
+            . ((int) $existente['activo'] === 1 ? 'Edite el que ya está cargado.' : 'Está finalizado: reábralo si quiere volver a usarlo.'));
+    }
+}
+
+/** Finaliza (activo = 0) o reabre (activo = 1) un convenio de cualquier año. */
 function cambiarEstadoConvenio(mysqli $db): void
 {
     $id = enteroPositivo($_POST['id_arreador_escuela'] ?? 0, 'Convenio no válido.');
     $activo = !empty($_POST['activo']) ? 1 : 0;
-    $anio = anioActualDb($db);
     $stmt = $db->prepare(
         'UPDATE postulantes_arreador_escuela SET activo = ?
-         WHERE id_arreador_escuela = ? AND anio = ?'
+         WHERE id_arreador_escuela = ?'
     );
-    $stmt->bind_param('iii', $activo, $id, $anio);
+    $stmt->bind_param('ii', $activo, $id);
     $stmt->execute();
     responderJson(['status' => 'ok']);
 }
@@ -370,15 +391,15 @@ function asignarPostulante(mysqli $db): void
              INNER JOIN postulantes_arreadores a ON a.id_arreador = ae.id_arreador
              INNER JOIN escuelas e ON e.id_escuela = ae.id_escuela
              INNER JOIN pacientes p ON p.id_paciente = ?
-             WHERE ae.id_arreador_escuela = ? AND ae.anio = ?
+             WHERE ae.id_arreador_escuela = ?
                AND ae.activo = 1 AND a.activo = 1 AND e.activo = 1 AND p.activo = 1
              FOR UPDATE'
         );
-        $stmt->bind_param('iii', $idPaciente, $idConvenio, $anio);
+        $stmt->bind_param('ii', $idPaciente, $idConvenio);
         $stmt->execute();
         $convenio = $stmt->get_result()->fetch_assoc();
         if ($convenio === null) {
-            errorFinanzas('El convenio debe estar activo, ser del año actual y corresponder a la escuela del postulante.');
+            errorFinanzas('El convenio debe estar vigente, con su arreador y su escuela activos.');
         }
 
         $stmt = $db->prepare(
@@ -388,10 +409,12 @@ function asignarPostulante(mysqli $db): void
              FROM postulantes_arreador_postulante ap
              INNER JOIN postulantes_arreador_escuela ae
                      ON ae.id_arreador_escuela = ap.id_arreador_escuela
-             WHERE ap.id_paciente = ? AND ae.anio = ? AND ap.activo = 1
+             WHERE ap.id_paciente = ? AND ap.activo = 1
+               AND (ap.id_arreador_escuela = ? OR ae.anio = ? OR YEAR(ap.derivado_en) = ?)
+             ORDER BY ap.id_arreador_escuela = ? DESC, ap.derivado_en DESC
              LIMIT 1 FOR UPDATE'
         );
-        $stmt->bind_param('ii', $idPaciente, $anio);
+        $stmt->bind_param('iiiii', $idPaciente, $idConvenio, $anio, $anio, $idConvenio);
         $stmt->execute();
         $actual = $stmt->get_result()->fetch_assoc();
 
@@ -534,23 +557,24 @@ function registrarCobroCompleto(mysqli $db): void
         // El convenio define la escuela del postulante.
         $stmt = $db->prepare(
             'SELECT ae.id_arreador, ae.id_escuela,
+                    ae.activo AND a.activo AND e.activo AS disponible,
                     CASE WHEN p.es_femenino = 1
                          THEN ae.monto_total_mujer ELSE ae.monto_total_hombre END AS monto_total
              FROM postulantes_arreador_escuela ae
              INNER JOIN postulantes_arreadores a ON a.id_arreador = ae.id_arreador
              INNER JOIN escuelas e ON e.id_escuela = ae.id_escuela
              INNER JOIN pacientes p ON p.id_paciente = ?
-             WHERE ae.id_arreador_escuela = ? AND ae.anio = ?
-               AND ae.activo = 1 AND a.activo = 1 AND e.activo = 1 AND p.activo = 1
+             WHERE ae.id_arreador_escuela = ? AND p.activo = 1
              FOR UPDATE'
         );
-        $stmt->bind_param('iii', $idPaciente, $idConvenio, $anio);
+        $stmt->bind_param('ii', $idPaciente, $idConvenio);
         $stmt->execute();
         $convenio = $stmt->get_result()->fetch_assoc();
         if ($convenio === null) {
-            errorFinanzas('El convenio debe estar activo y ser del año actual.');
+            errorFinanzas('No se encontró el convenio o el postulante está desactivado.');
         }
 
+        // Su registro en este convenio (de cualquier año) o, si no tiene, otro de este año.
         $stmt = $db->prepare(
             'SELECT ap.id_arreador_postulante, ap.id_arreador_escuela,
                     COALESCE(SUM(pg.monto), 0) AS pagado
@@ -559,21 +583,27 @@ function registrarCobroCompleto(mysqli $db): void
                      ON ae.id_arreador_escuela = ap.id_arreador_escuela
              LEFT JOIN postulantes_pago pg
                     ON pg.id_arreador_postulante = ap.id_arreador_postulante
-             WHERE ap.id_paciente = ? AND ae.anio = ? AND ap.activo = 1
-             GROUP BY ap.id_arreador_postulante, ap.id_arreador_escuela
+             WHERE ap.id_paciente = ? AND ap.activo = 1
+               AND (ap.id_arreador_escuela = ? OR ae.anio = ? OR YEAR(ap.derivado_en) = ?)
+             GROUP BY ap.id_arreador_postulante, ap.id_arreador_escuela, ap.derivado_en
+             ORDER BY ap.id_arreador_escuela = ? DESC, ap.derivado_en DESC
              LIMIT 1 FOR UPDATE'
         );
-        $stmt->bind_param('ii', $idPaciente, $anio);
+        $stmt->bind_param('iiiii', $idPaciente, $idConvenio, $anio, $anio, $idConvenio);
         $stmt->execute();
         $asignacion = $stmt->get_result()->fetch_assoc();
         $nuevo = $asignacion === null;
 
+        // Un convenio finalizado no recibe postulantes nuevos, pero sí el saldo de los que ya tiene.
+        if ($nuevo && (int) $convenio['disponible'] !== 1) {
+            errorFinanzas('El convenio debe estar vigente, con su arreador y su escuela activos.');
+        }
         if (!$nuevo) {
-            if ($pagos === []) {
-                errorFinanzas('El postulante ya está registrado en postulantes este año. No hay pagos para guardar.');
-            }
             if ((int) $asignacion['id_arreador_escuela'] !== $idConvenio) {
                 errorFinanzas('El postulante ya está registrado con otro convenio este año.');
+            }
+            if ($pagos === []) {
+                errorFinanzas('El postulante ya está registrado en este convenio. No hay pagos para guardar.');
             }
             $idAsignacion = (int) $asignacion['id_arreador_postulante'];
             $pagadoCentavos = montoCentavos($asignacion['pagado']);
@@ -744,14 +774,13 @@ function reasignarRegistro(mysqli $db, array $identidad): void
         || $fechaRecibida < '2000-01-01' || $fechaRecibida > '2200-12-31') {
         errorFinanzas('La fecha del estudio no es válida.');
     }
-    $anio = anioActualDb($db);
 
     $db->begin_transaction();
     try {
         $stmt = $db->prepare(
-            'SELECT ap.id_arreador_postulante, ap.id_arreador_escuela, ap.derivado_en,
+            'SELECT ap.id_arreador_postulante, ap.id_paciente, ap.id_arreador_escuela, ap.derivado_en,
                     DATE_FORMAT(ap.derivado_en, \'%Y-%m-%d\') AS fecha_actual, p.es_femenino,
-                    a.nombre AS arreador, e.nombre AS escuela,
+                    a.nombre AS arreador, e.nombre AS escuela, ae.anio,
                     IF(p.es_femenino = 1, ae.monto_total_mujer, ae.monto_total_hombre) AS tarifa_actual
              FROM postulantes_arreador_postulante ap
              INNER JOIN pacientes p ON p.id_paciente = ap.id_paciente
@@ -769,7 +798,7 @@ function reasignarRegistro(mysqli $db, array $identidad): void
         }
         $mismoConvenio = (int) $registro['id_arreador_escuela'] === $idConvenio;
 
-        // El convenio nuevo debe ser del año actual y estar activo (el actual se acepta tal cual).
+        // El convenio nuevo debe estar vigente, sea del año que sea (el actual se acepta tal cual).
         $stmt = $db->prepare(
             'SELECT ae.id_arreador_escuela, ae.anio, ae.activo AND a.activo AND e.activo AS disponible,
                     ae.monto_total_hombre, ae.monto_total_mujer, a.nombre AS arreador, e.nombre AS escuela
@@ -782,8 +811,19 @@ function reasignarRegistro(mysqli $db, array $identidad): void
         $stmt->bind_param('i', $idConvenio);
         $stmt->execute();
         $convenio = $stmt->get_result()->fetch_assoc();
-        if ($convenio === null || (!$mismoConvenio && ((int) $convenio['anio'] !== $anio || (int) $convenio['disponible'] !== 1))) {
-            errorFinanzas('No hay un convenio activo del año actual para esa escuela y arreador.');
+        if ($convenio === null || (!$mismoConvenio && (int) $convenio['disponible'] !== 1)) {
+            errorFinanzas('No hay un convenio vigente para esa escuela y arreador.');
+        }
+        if (!$mismoConvenio) {
+            $stmt = $db->prepare(
+                'SELECT 1 FROM postulantes_arreador_postulante
+                 WHERE id_paciente = ? AND id_arreador_escuela = ? AND activo = 1'
+            );
+            $stmt->bind_param('ii', $registro['id_paciente'], $idConvenio);
+            $stmt->execute();
+            if ($stmt->get_result()->fetch_row() !== null) {
+                errorFinanzas('El postulante ya tiene otro registro en ese convenio.');
+            }
         }
         if ($mismoConvenio && $fechaRecibida === $registro['fecha_actual']) {
             errorFinanzas('No hay cambios para guardar.');
@@ -837,8 +877,8 @@ function reasignarRegistro(mysqli $db, array $identidad): void
                 . DateTimeImmutable::createFromFormat('!Y-m-d', $registro['fecha_actual'])->format('d/m/Y') . ')';
         }
         if (!$mismoConvenio) {
-            $cambios[] = 'convenio ' . $convenio['escuela'] . ' - ' . $convenio['arreador']
-                . ' (antes ' . $registro['escuela'] . ' - ' . $registro['arreador'] . ')';
+            $cambios[] = 'convenio ' . $convenio['escuela'] . ' - ' . $convenio['arreador'] . ' ' . $convenio['anio']
+                . ' (antes ' . $registro['escuela'] . ' - ' . $registro['arreador'] . ' ' . $registro['anio'] . ')';
         }
         $ajuste = '';
         if ($diferencia !== 0) {
