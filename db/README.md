@@ -295,6 +295,10 @@ profesional sale la línea para firmar y sellar. Desde **INFORMES OJO** la certi
 sale con el predeterminado. La migración `V57` carga los profesionales de los sellos y ubica
 **CERTIFICADOS** debajo de **RECIBOS** en el menú.
 
+**Corrección RX** (Informe Aclaratorio) aclara que el postulante no tiene el material de osteosíntesis en la clavícula
+derecha que figuraba por error en los informes RX de ACADEMIL. «Marcar todos» no la incluye. La
+migración `V76` carga al Dr. Andrés Marecos (R.P. 8136) como su firmante predeterminado.
+
 La tabla `postulantes_informes_certificados` guarda solo lo que se modificó: si el texto queda igual
 a la plantilla no hay registro. El texto admite párrafos, listas, negrita, cursiva, subrayado y
 alineación; el servidor descarta cualquier otro HTML. En Urología la opción «Testículos» cambia el

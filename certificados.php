@@ -6,7 +6,7 @@ $usuarioAutenticado = requerirAutenticacion($conexion, 'reportes.certificados.im
 $puedeEditarCertificados = tienePermiso($usuarioAutenticado, 'reportes.certificados.editar');
 $catalogoCertificados = [];
 foreach (plantillasCertificados() as $codigo => $plantilla) {
-    $catalogoCertificados[] = ['codigo' => $codigo, 'nombre' => $plantilla['nombre'], 'corto' => $plantilla['corto'], 'sexo' => $plantilla['sexo'] ?? null];
+    $catalogoCertificados[] = ['codigo' => $codigo, 'nombre' => $plantilla['nombre'], 'corto' => $plantilla['corto'], 'sexo' => $plantilla['sexo'] ?? null, 'a_pedido' => $plantilla['a_pedido'] ?? false];
 }
 $tituloPagina = 'Certificados';
 include 'menu.php';
@@ -397,13 +397,18 @@ opcionesImpresion.addEventListener('click', event => {
 
 function casillasImpresion() { return [...opcionesImpresion.querySelectorAll('input[type="checkbox"]')]; }
 
+// Los certificados a pedido (corrección RX) solo se marcan a mano.
+function casillasHabituales() {
+    return casillasImpresion().filter(casilla => !CATALOGO.find(item => item.codigo === casilla.value).a_pedido);
+}
+
 function actualizarMarcarTodos() {
-    btnMarcarTodos.textContent = casillasImpresion().every(casilla => casilla.checked) ? 'Desmarcar todos' : 'Marcar todos';
+    btnMarcarTodos.textContent = casillasHabituales().every(casilla => casilla.checked) ? 'Desmarcar todos' : 'Marcar todos';
 }
 
 function marcarTodos() {
-    const marcar = !casillasImpresion().every(casilla => casilla.checked);
-    casillasImpresion().forEach(casilla => { casilla.checked = marcar; });
+    const marcar = !casillasHabituales().every(casilla => casilla.checked);
+    (marcar ? casillasHabituales() : casillasImpresion()).forEach(casilla => { casilla.checked = marcar; });
     actualizarMarcarTodos();
 }
 

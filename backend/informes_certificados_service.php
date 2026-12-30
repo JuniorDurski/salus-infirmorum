@@ -16,6 +16,7 @@ const LARGO_MAXIMO_TEXTO_CERTIFICADO = 20000;
  * "texto" es HTML con estos comodines, que se resuelven según el postulante:
  * {el} {El} {del} {o} (concordancia con el sexo) y {fecha} (fecha del estudio).
  * "variantes" cambia el texto según una opción que elige el profesional.
+ * "a_pedido" lo deja fuera de «Marcar todos»: se imprime solo a quien lo necesita.
  * "especialidad" va en la firma, debajo del profesional que se elige al imprimir.
  */
 function plantillasCertificados(): array
@@ -122,6 +123,16 @@ function plantillasCertificados(): array
                 . '<ul><li>Electrocardiograma normal para la edad.</li><li>Ecocardiograma normal.</li><li>Ergometría con buena capacidad física.</li></ul>'
                 . '<p><strong>{El} mism{o} no presenta contraindicaciones para la realización de actividades físicas y deportivas.</strong></p>',
             'especialidad' => 'Cardiología',
+        ],
+        // Corrige los informes RX de ACADEMIL impresos con ese hallazgo por error.
+        'RX_FE_DE_ERRATAS' => [
+            'nombre' => 'Informe Aclaratorio',
+            'corto' => 'Corrección RX',
+            'a_pedido' => true,
+            'texto' => '<p>Por la presente se deja constancia de que, por un error involuntario de transcripción, en el informe radiológico de tórax {del} paciente, correspondiente al estudio de fecha <strong>{fecha}</strong>, se consignó incorrectamente el siguiente hallazgo: «Material de osteosíntesis a nivel de la clavícula derecha.»</p>'
+                . '<p>Se aclara que <strong>{el} paciente no presenta material de osteosíntesis a nivel de la clavícula derecha</strong>, por lo que dicha observación queda sin efecto.</p>'
+                . '<p>Se expide la presente aclaración a los efectos que correspondan.</p>',
+            'especialidad' => 'Medicina en Imágenes',
         ],
     ];
 }
