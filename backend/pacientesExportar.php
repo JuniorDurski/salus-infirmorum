@@ -116,8 +116,8 @@ usort($pacientes, static fn(array $a, array $b): int =>
 // La columna Código solo aparece si algún paciente tiene un código cargado a mano.
 $hayCodigo = array_filter(array_column($pacientes, 'codigo_manual')) !== [];
 
-// La columna Saldo solo aparece en postulantes si alguno tiene saldo pendiente.
-$haySaldo = array_filter(
+// La columna Saldo sale solo en el Excel (nunca en la lista impresa) y si alguno tiene saldo pendiente.
+$haySaldo = $formato === 'xls' && array_filter(
     $pacientes,
     static fn(array $p): bool => (float) ($p['saldo'] ?? 0) > 0
 ) !== [];
@@ -295,7 +295,7 @@ function cedulaConPuntos($valor): string
 /** Tabla del PDF: cédulas con puntos de miles e importes alineados a la derecha. */
 function tablaHtml(array $filas, array $totales = []): string
 {
-    $importes = ['Saldo', 'Comisión', 'Ganancia'];
+    $importes = ['Comisión', 'Ganancia'];
     $derecha = ' style="text-align:right"';
     $html = '<table class="lista" border="1"><thead><tr>';
     foreach (array_keys($filas[0]) as $cabecera) {
