@@ -339,9 +339,12 @@ function exportarPdf(
 
     $mpdf = new \Mpdf\Mpdf([
         'mode'          => 'utf-8',
-        'format'        => 'Legal', // oficio (legal) vertical
+        'format'        => 'Legal', // 356 mm de alto
         'margin_top'    => 14,
-        'margin_bottom' => 14,
+        // El papel oficio mide 330 mm: lo que pase de ahí no se imprime. El contenido termina a
+        // 316 mm y el número de página queda dentro de la hoja.
+        'margin_bottom' => 40,
+        'margin_footer' => 33,
         'margin_left'   => 10,
         'margin_right'  => 10,
     ]);
