@@ -63,8 +63,6 @@ function estudiosInformeRx(string $escuela): array
 
     switch ($escuela) {
         case 'LICEMIL':
-        case 'LICEMIL | CARDENAS':
-        case 'LICEMIL | SANTOS':
             $torax['titulo'] = 'RADIOGRAFÍA DE TÓRAX PA Y LATERAL';
             $senos['titulo'] = 'RADIOGRAFÍA DE SENOS PARANASALES';
             $senos['hallazgos'][0] = 'Senos nasales bien aireados.';

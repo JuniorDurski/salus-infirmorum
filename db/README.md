@@ -172,7 +172,8 @@ la navegación por emojis descriptivos para cada menú.
 
 La migración `V19` registra como escuelas activas todas las designaciones que
 seleccionan plantillas en `reportes/index.php`. Incluye por separado ACADEPOL,
-COLEPOL e ISEPOL aunque compartan informe, y las tres variantes de LICEMIL.
+COLEPOL e ISEPOL aunque compartan informe. `V75` elimina LICEMIL | CARDENAS y
+LICEMIL | SANTOS, que no se usaban: queda solo LICEMIL.
 
 Cada postulante se imprime con el informe LAB o RX de la escuela en la que está registrado, sin importar
 el filtro (`reportes/impresion_por_escuela.php`). Si hay varias escuelas, sale un solo PDF ordenado por
